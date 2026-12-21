@@ -1,3 +1,4 @@
+import Match from '../models/Match.js';
 import { persistAndScoreBall } from '../services/scoringService.js';
 import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
@@ -27,12 +28,24 @@ export async function simulateSingleBall(matchId, onBallGenerated) {
  * Starts a serialized async simulator loop for a match.
  * Ensures only one simulator instance runs per matchId in this process.
  */
-export function startSimulator(
+export async function startSimulator(
   matchId,
   { intervalMs = DEFAULT_INTERVAL_MS, onBallGenerated } = {}
 ) {
   if (activeSimulators.has(matchId)) {
     return activeSimulators.get(matchId);
+  }
+
+  const match = await Match.findOne({ matchId }).lean();
+  const maxBalls = (match?.maxOvers || 20) * 6;
+  if (
+    !match ||
+    match.status === 'completed' ||
+    (match.scoreboard?.wickets || 0) >= 10 ||
+    (match.scoreboard?.legalBalls || 0) >= maxBalls
+  ) {
+    console.log(`[Simulator:${matchId}] Not starting: match is already completed or missing`);
+    return null;
   }
 
   const state = {
@@ -46,7 +59,11 @@ export function startSimulator(
     if (!state.running) return;
 
     try {
-      await simulateSingleBall(matchId, onBallGenerated);
+      const { match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
+      if (updatedMatch.status === 'completed') {
+        stopSimulator(matchId);
+        return;
+      }
     } catch (err) {
       console.error(`[Simulator:${matchId}] Error generating ball:`, err.message);
     }

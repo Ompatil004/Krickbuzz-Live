@@ -63,6 +63,11 @@ const matchSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    maxOvers: {
+      type: Number,
+      default: 20,
+      min: 1,
+    },
   },
   {
     timestamps: true,

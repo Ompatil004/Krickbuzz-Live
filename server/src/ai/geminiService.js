@@ -2,11 +2,18 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { env } from '../config/env.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
-const MAX_CONCURRENT_REQUESTS = 3;
-const MAX_RETRIES = 2;
+const MAX_CONCURRENT_REQUESTS = 1; // Serialized queue to prevent concurrent bursts
+const MAX_RETRIES = 1;
+const GLOBAL_RPM_LIMIT = 5; // Conservative 5 requests per minute
+const RPM_WINDOW_MS = 60_000;
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_OPEN_MS = 60_000;
 
 let activeRequests = 0;
 const waitQueue = [];
+const requestTimestamps = [];
+let consecutiveFailures = 0;
+let circuitOpenUntil = 0;
 
 function acquireSlot() {
   if (activeRequests < MAX_CONCURRENT_REQUESTS) {
@@ -33,6 +40,17 @@ export function isGroqConfigured() {
 
 export function isGeminiConfigured() {
   return Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0);
+}
+
+function checkGlobalRateLimit(now = Date.now()) {
+  while (requestTimestamps.length > 0 && now - requestTimestamps[0] >= RPM_WINDOW_MS) {
+    requestTimestamps.shift();
+  }
+  if (requestTimestamps.length >= GLOBAL_RPM_LIMIT) {
+    return false;
+  }
+  requestTimestamps.push(now);
+  return true;
 }
 
 function withTimeout(promise, timeoutMs) {
@@ -73,8 +91,13 @@ async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
   );
 
   if (!response.ok) {
+    const retryAfterRaw = response.headers.get('retry-after');
+    const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : 0;
     const errText = await response.text().catch(() => response.statusText);
-    throw new Error(`Groq API error (${response.status}): ${errText}`);
+    const err = new Error(`Groq API error (${response.status}): ${errText}`);
+    err.status = response.status;
+    err.retryAfterMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 0;
+    throw err;
   }
 
   const data = await response.json();
@@ -101,8 +124,10 @@ async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
 }
 
 /**
- * Reusable AI text generation (Groq primary when GROQ_API_KEY is set, Gemini fallback)
- * with bounded concurrency, timeout, and exponential backoff.
+ * Reusable AI text generation (Groq primary, Gemini fallback) with:
+ * - Global 5 RPM rate limiter
+ * - Serialized queue (no concurrent bursts)
+ * - Circuit breaker & Retry-After / exponential backoff
  */
 export const geminiService = {
   async generateText({ systemPrompt, userPrompt, timeoutMs = DEFAULT_TIMEOUT_MS }) {
@@ -111,19 +136,40 @@ export const geminiService = {
       throw new Error('No AI API key configured');
     }
 
+    if (Date.now() < circuitOpenUntil) {
+      throw new Error('AI circuit breaker is open');
+    }
+
+    if (!checkGlobalRateLimit()) {
+      throw new Error('Global AI rate limit (5 RPM) reached');
+    }
+
     await acquireSlot();
     try {
       let lastError;
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
-          return useGroq
+          const text = useGroq
             ? await callGroq({ systemPrompt, userPrompt, timeoutMs })
             : await callGemini({ systemPrompt, userPrompt, timeoutMs });
+
+          consecutiveFailures = 0;
+          return text;
         } catch (err) {
           lastError = err;
+          consecutiveFailures += 1;
+
+          if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+            circuitOpenUntil = Date.now() + Math.max(CIRCUIT_OPEN_MS, err.retryAfterMs || 0);
+            console.warn(
+              `[AI] Circuit breaker opened for ${Math.round((circuitOpenUntil - Date.now()) / 1000)}s`
+            );
+            break;
+          }
+
           if (attempt < MAX_RETRIES) {
-            const backoffMs = 250 * Math.pow(2, attempt);
-            await sleep(backoffMs);
+            const delayMs = err.retryAfterMs || 500 * Math.pow(2, attempt);
+            await sleep(Math.min(delayMs, 5000));
           }
         }
       }

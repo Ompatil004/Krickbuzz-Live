@@ -19,7 +19,7 @@ export function calculateRunRate(totalRuns, legalBalls) {
 
 export function applyBallToScoreboard(scoreboard, ball) {
   const runs = (scoreboard?.runs || 0) + ball.totalRuns;
-  const wickets = (scoreboard?.wickets || 0) + (ball.wicket ? 1 : 0);
+  const wickets = Math.min(10, (scoreboard?.wickets || 0) + (ball.wicket ? 1 : 0));
   const legalBalls = (scoreboard?.legalBalls || 0) + (ball.legalDelivery ? 1 : 0);
   const overs = calculateOvers(legalBalls);
   const runRate = calculateRunRate(runs, legalBalls);
@@ -61,6 +61,17 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       throw err;
     }
 
+    const maxBalls = (match.maxOvers || 20) * 6;
+    if (
+      match.status === 'completed' ||
+      (match.scoreboard?.wickets || 0) >= 10 ||
+      (match.scoreboard?.legalBalls || 0) >= maxBalls
+    ) {
+      const err = new Error(`Match "${matchId}" is already completed`);
+      err.statusCode = 400;
+      throw err;
+    }
+
     const lastBall = await Ball.findOne({ matchId })
       .sort({ seq: -1 })
       .select('seq')
@@ -97,6 +108,15 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     });
 
     match.scoreboard = applyBallToScoreboard(match.scoreboard, ball);
+
+    if (match.scoreboard.wickets >= 10 || match.scoreboard.legalBalls >= maxBalls) {
+      match.status = 'completed';
+      match.simulatorEnabled = false;
+      console.log(
+        `[Scoring] Match "${matchId}" completed (${match.scoreboard.runs}/${match.scoreboard.wickets} in ${match.scoreboard.overs} ov)`
+      );
+    }
+
     await match.save();
 
     // When the first delivery of a new over (over > 0) is persisted, score the previous over

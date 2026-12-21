@@ -435,3 +435,49 @@ describe('Admin Simulation Endpoint (POST /api/matches/:id/simulate)', () => {
     ws.close();
   });
 });
+
+describe('Match Completion (10 Wickets & Max Overs)', () => {
+  it('31. Stops at 10 wickets, marks match completed, and prevents wickets > 10', async () => {
+    await ensureDemoMatch();
+    for (let i = 0; i < 10; i++) {
+      await persistAndScoreBall('demo', () => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: true, wicketType: 'bowled', batter: 'A', bowler: 'B',
+      }));
+    }
+
+    const match = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(match.scoreboard.wickets).toBe(10);
+    expect(match.status).toBe('completed');
+    expect(match.simulatorEnabled).toBe(false);
+
+    await expect(
+      persistAndScoreBall('demo', () => ({
+        legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+        wicket: true, wicketType: 'bowled', batter: 'A', bowler: 'B',
+      }))
+    ).rejects.toThrow(/already completed/i);
+  });
+
+  it('32. Stops at configured maxOvers and marks match completed', async () => {
+    await Match.create({
+      matchId: 'short-match',
+      title: 'Short Match',
+      status: 'live',
+      maxOvers: 1,
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+    });
+
+    for (let i = 0; i < 6; i++) {
+      await persistAndScoreBall('short-match', () => ({
+        legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+        wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+      }));
+    }
+
+    const match = await Match.findOne({ matchId: 'short-match' }).lean();
+    expect(match.scoreboard.legalBalls).toBe(6);
+    expect(match.status).toBe('completed');
+  });
+});

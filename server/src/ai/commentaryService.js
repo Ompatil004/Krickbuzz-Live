@@ -37,12 +37,33 @@ function buildBallFactsPayload(ball) {
 }
 
 /**
- * Asynchronously generates and persists one-line AI commentary for a ball,
+ * Determines whether a delivery is a key moment worthy of AI commentary.
+ * Selective generation (wickets, boundaries, end of over) preserves free-tier quota.
+ */
+export function isKeyMoment(ball) {
+  return Boolean(
+    ball.wicket ||
+      ball.batterRuns === 4 ||
+      ball.batterRuns === 6 ||
+      ball.ballInOver === 6
+  );
+}
+
+/**
+ * Asynchronously generates and persists one-line AI commentary for key deliveries,
  * then broadcasts `commentary:update` via WebSocket.
  * Never blocks live ball delivery or throws unhandled errors.
  */
-export async function generateCommentaryForBall(ball) {
+export async function generateCommentaryForBall(ball, { force = false } = {}) {
   try {
+    if (!force && !isKeyMoment(ball)) {
+      await Ball.updateOne(
+        { _id: ball._id, commentaryStatus: 'pending' },
+        { $set: { commentaryStatus: 'fallback' } }
+      );
+      return null;
+    }
+
     // Atomically claim the ball to prevent duplicate commentary generation
     const claimed = await Ball.findOneAndUpdate(
       {

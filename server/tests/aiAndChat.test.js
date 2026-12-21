@@ -138,7 +138,7 @@ describe('AI Ball-by-Ball Commentary', () => {
       wicket: false, wicketType: null, batter: 'V. Kohli', bowler: 'M. Starc',
     }));
 
-    const res = await generateCommentaryForBall(ball);
+    const res = await generateCommentaryForBall(ball, { force: true });
     expect(res).toBeNull();
 
     const updated = await Ball.findById(ball._id).lean();
@@ -150,7 +150,7 @@ describe('AI Ball-by-Ball Commentary', () => {
     vi.spyOn(geminiService, 'generateText').mockResolvedValue('Recovered commentary line.');
 
     const { ball } = await persistAndScoreBall('demo', () => ({
-      legalDelivery: true, batterRuns: 2, extraType: null, extraRuns: 0, totalRuns: 2,
+      legalDelivery: true, batterRuns: 4, extraType: null, extraRuns: 0, totalRuns: 4,
       wicket: false, wicketType: null, batter: 'R. Sharma', bowler: 'P. Cummins',
     }));
 
@@ -173,7 +173,10 @@ describe('AI Ball-by-Ball Commentary', () => {
       wicket: false, wicketType: null, batter: 'V. Kohli', bowler: 'M. Starc',
     }));
 
-    await Promise.all([generateCommentaryForBall(ball), generateCommentaryForBall(ball)]);
+    await Promise.all([
+      generateCommentaryForBall(ball, { force: true }),
+      generateCommentaryForBall(ball, { force: true }),
+    ]);
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
