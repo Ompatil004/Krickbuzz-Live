@@ -23,6 +23,8 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
+  GROQ_API_KEY: z.string().optional().default(''),
+  GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
   NODE_ENV: z
     .enum(['development', 'production', 'test'])

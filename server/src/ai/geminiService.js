@@ -27,6 +27,10 @@ function releaseSlot() {
   }
 }
 
+export function isGroqConfigured() {
+  return Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length > 0);
+}
+
 export function isGeminiConfigured() {
   return Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0);
 }
@@ -35,7 +39,7 @@ function withTimeout(promise, timeoutMs) {
   return Promise.race([
     promise,
     new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Gemini request timed out')), timeoutMs)
+      setTimeout(() => reject(new Error('AI request timed out')), timeoutMs)
     ),
   ]);
 }
@@ -44,36 +48,77 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
+  const messages = [];
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
+  }
+  messages.push({ role: 'user', content: userPrompt });
+
+  const response = await withTimeout(
+    fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${env.GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: env.GROQ_MODEL,
+        messages,
+        temperature: 0.4,
+        max_tokens: 150,
+      }),
+    }),
+    timeoutMs
+  );
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => response.statusText);
+    throw new Error(`Groq API error (${response.status}): ${errText}`);
+  }
+
+  const data = await response.json();
+  const text = data?.choices?.[0]?.message?.content?.trim();
+  if (!text) {
+    throw new Error('Empty response from Groq');
+  }
+  return text;
+}
+
+async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
+  const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
+  const model = genAI.getGenerativeModel({
+    model: env.GEMINI_MODEL,
+    ...(systemPrompt ? { systemInstruction: systemPrompt } : {}),
+  });
+
+  const result = await withTimeout(model.generateContent(userPrompt), timeoutMs);
+  const text = result?.response?.text?.()?.trim();
+  if (!text) {
+    throw new Error('Empty response from Gemini');
+  }
+  return text;
+}
+
 /**
- * Reusable Gemini text generation with bounded concurrency, timeout, and exponential backoff.
- * Never exposes API keys or raw SDK errors to callers/users.
+ * Reusable AI text generation (Groq primary when GROQ_API_KEY is set, Gemini fallback)
+ * with bounded concurrency, timeout, and exponential backoff.
  */
 export const geminiService = {
   async generateText({ systemPrompt, userPrompt, timeoutMs = DEFAULT_TIMEOUT_MS }) {
-    if (!isGeminiConfigured()) {
-      throw new Error('Gemini API key is not configured');
+    const useGroq = isGroqConfigured();
+    if (!useGroq && !isGeminiConfigured()) {
+      throw new Error('No AI API key configured');
     }
 
     await acquireSlot();
     try {
-      const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-      const model = genAI.getGenerativeModel({
-        model: env.GEMINI_MODEL,
-        ...(systemPrompt ? { systemInstruction: systemPrompt } : {}),
-      });
-
       let lastError;
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
-          const result = await withTimeout(
-            model.generateContent(userPrompt),
-            timeoutMs
-          );
-          const text = result?.response?.text?.()?.trim();
-          if (!text) {
-            throw new Error('Empty response from Gemini');
-          }
-          return text;
+          return useGroq
+            ? await callGroq({ systemPrompt, userPrompt, timeoutMs })
+            : await callGemini({ systemPrompt, userPrompt, timeoutMs });
         } catch (err) {
           lastError = err;
           if (attempt < MAX_RETRIES) {
@@ -83,7 +128,7 @@ export const geminiService = {
         }
       }
 
-      throw lastError || new Error('Gemini generation failed');
+      throw lastError || new Error('AI generation failed');
     } finally {
       releaseSlot();
     }
