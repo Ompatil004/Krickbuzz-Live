@@ -54,7 +54,15 @@ export function isKeyMoment(ball) {
  * then broadcasts `commentary:update` via WebSocket.
  * Never blocks live ball delivery or throws unhandled errors.
  */
+const inFlightCommentary = new Set();
+
 export async function generateCommentaryForBall(ball, { force = false } = {}) {
+  const key = `${ball.matchId}:${ball.seq}`;
+  if (inFlightCommentary.has(key)) {
+    return null;
+  }
+  inFlightCommentary.add(key);
+
   try {
     if (!force && !isKeyMoment(ball)) {
       await Ball.updateOne(
@@ -105,13 +113,15 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
       { $set: { commentaryStatus: 'failed' } }
     ).catch(() => {});
     return null;
+  } finally {
+    inFlightCommentary.delete(key);
   }
 }
 
 /**
  * Recovers pending/processing/failed commentary jobs on startup.
  */
-export async function recoverPendingCommentary(matchId, limit = 20) {
+export async function recoverPendingCommentary(matchId, limit = 2) {
   const pendingBalls = await Ball.find({
     matchId,
     commentaryStatus: { $in: ['pending', 'processing', 'failed'] },

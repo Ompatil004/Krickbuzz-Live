@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const MAX_CONCURRENT_REQUESTS = 1; // Serialized queue to prevent concurrent bursts
+const MAX_QUEUE_SIZE = 5; // Drop outdated requests rather than building an unbounded queue
 const MAX_RETRIES = 1;
 const GLOBAL_RPM_LIMIT = 5; // Conservative 5 requests per minute
 const RPM_WINDOW_MS = 60_000;
@@ -19,6 +20,9 @@ function acquireSlot() {
   if (activeRequests < MAX_CONCURRENT_REQUESTS) {
     activeRequests += 1;
     return Promise.resolve();
+  }
+  if (waitQueue.length >= MAX_QUEUE_SIZE) {
+    return Promise.reject(new Error('AI request queue full; dropping outdated request'));
   }
   return new Promise((resolve) => {
     waitQueue.push(resolve);
@@ -140,12 +144,12 @@ export const geminiService = {
       throw new Error('AI circuit breaker is open');
     }
 
-    if (!checkGlobalRateLimit()) {
-      throw new Error('Global AI rate limit (5 RPM) reached');
-    }
-
     await acquireSlot();
     try {
+      if (!checkGlobalRateLimit()) {
+        throw new Error('Global AI rate limit (5 RPM) reached');
+      }
+
       let lastError;
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
@@ -168,8 +172,9 @@ export const geminiService = {
           }
 
           if (attempt < MAX_RETRIES) {
-            const delayMs = err.retryAfterMs || 500 * Math.pow(2, attempt);
-            await sleep(Math.min(delayMs, 5000));
+            const baseDelay = err.retryAfterMs || 500 * Math.pow(2, attempt);
+            const jitter = 0.8 + Math.random() * 0.4;
+            await sleep(Math.min(Math.round(baseDelay * jitter), 5000));
           }
         }
       }
