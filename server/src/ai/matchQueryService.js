@@ -1,0 +1,220 @@
+import Match from '../models/Match.js';
+import Ball from '../models/Ball.js';
+
+const INSUFFICIENT_DATA = "I don't have enough match data to answer that yet.";
+const UNRELATED_QUESTION = 'I can only answer questions about the current match.';
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Parses a natural-language question into a deterministic match query intent.
+ */
+export function parseMatchIntent(question) {
+  const q = question.trim().toLowerCase();
+
+  if (/top\s+scorer|highest\s+scorer|most\s+runs/.test(q)) {
+    return { intent: 'top_scorer' };
+  }
+
+  const playerRunsMatch = q.match(
+    /how\s+many\s+runs\s+(?:has|did)\s+([a-z.\s]+?)\s+(?:scored|score|made)/i
+  );
+  if (playerRunsMatch) {
+    return { intent: 'player_runs', player: playerRunsMatch[1].trim() };
+  }
+
+  const bowlerWicketsMatch = q.match(
+    /how\s+many\s+wickets\s+(?:has|did)\s+([a-z.\s]+?)\s+(?:taken|take|got)/i
+  );
+  if (bowlerWicketsMatch) {
+    return { intent: 'bowler_wickets', player: bowlerWicketsMatch[1].trim() };
+  }
+
+  if (/how\s+many\s+fours|total\s+fours|fours\s+scored/.test(q)) {
+    return { intent: 'fours' };
+  }
+
+  if (/how\s+many\s+sixes|total\s+sixes|sixes\s+scored/.test(q)) {
+    return { intent: 'sixes' };
+  }
+
+  const overMatch = q.match(/(?:in|during)\s+over\s+(\d+)/i);
+  if (overMatch) {
+    return { intent: 'over_runs', over: Number(overMatch[1]) };
+  }
+
+  if (/last\s+over|previous\s+over/.test(q)) {
+    return { intent: 'last_over' };
+  }
+
+  if (/run\s*rate/.test(q)) {
+    return { intent: 'run_rate' };
+  }
+
+  if (/how\s+many\s+overs|overs\s+completed|current\s+over/.test(q)) {
+    return { intent: 'overs' };
+  }
+
+  if (/how\s+many\s+wickets|wickets\s+(?:have\s+)?fallen/.test(q)) {
+    return { intent: 'wickets' };
+  }
+
+  if (/current\s+score|what\s+is\s+the\s+score|score\b/.test(q)) {
+    return { intent: 'score' };
+  }
+
+  if (/who\s+is\s+batting|current\s+batter|batsman/.test(q)) {
+    return { intent: 'who_batting' };
+  }
+
+  if (/who\s+is\s+bowling|current\s+bowler/.test(q)) {
+    return { intent: 'who_bowling' };
+  }
+
+  return { intent: 'unrelated' };
+}
+
+/**
+ * Executes a deterministic MongoDB query for the parsed intent.
+ */
+export async function executeMatchQuery(matchId, question) {
+  const match = await Match.findOne({ matchId }).lean();
+  if (!match) {
+    const err = new Error(`Match "${matchId}" not found`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const parsed = parseMatchIntent(question);
+  if (parsed.intent === 'unrelated') {
+    return { answer: UNRELATED_QUESTION, grounded: false };
+  }
+
+  const sb = match.scoreboard || { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 };
+
+  switch (parsed.intent) {
+    case 'score':
+      return {
+        answer: `${match.battingTeam || match.teamA.shortName} are ${sb.runs}/${sb.wickets} in ${sb.overs} overs.`,
+        grounded: true,
+      };
+
+    case 'wickets':
+      return {
+        answer: `${sb.wickets} wicket${sb.wickets === 1 ? '' : 's'} ${sb.wickets === 1 ? 'has' : 'have'} fallen so far.`,
+        grounded: true,
+      };
+
+    case 'run_rate':
+      return {
+        answer: `The current run rate is ${sb.runRate} runs per over.`,
+        grounded: true,
+      };
+
+    case 'overs':
+      return {
+        answer: `${sb.overs} overs have been completed (${sb.legalBalls} legal balls).`,
+        grounded: true,
+      };
+
+    case 'top_scorer': {
+      const [top] = await Ball.aggregate([
+        { $match: { matchId } },
+        { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
+        { $sort: { runs: -1, _id: 1 } },
+        { $limit: 1 },
+      ]);
+      if (!top) return { answer: INSUFFICIENT_DATA, grounded: true };
+      return {
+        answer: `${top._id} is the top scorer with ${top.runs} runs.`,
+        grounded: true,
+      };
+    }
+
+    case 'player_runs': {
+      const regex = new RegExp(escapeRegex(parsed.player), 'i');
+      const [agg] = await Ball.aggregate([
+        { $match: { matchId, batter: regex } },
+        { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
+      ]);
+      if (!agg) return { answer: INSUFFICIENT_DATA, grounded: true };
+      return {
+        answer: `${agg._id} has scored ${agg.runs} runs.`,
+        grounded: true,
+      };
+    }
+
+    case 'bowler_wickets': {
+      const regex = new RegExp(escapeRegex(parsed.player), 'i');
+      const balls = await Ball.find({ matchId, bowler: regex }).select('bowler wicket').lean();
+      if (balls.length === 0) return { answer: INSUFFICIENT_DATA, grounded: true };
+      const wickets = balls.filter((b) => b.wicket).length;
+      return {
+        answer: `${balls[0].bowler} has taken ${wickets} wicket${wickets === 1 ? '' : 's'}.`,
+        grounded: true,
+      };
+    }
+
+    case 'fours': {
+      const count = await Ball.countDocuments({ matchId, batterRuns: 4 });
+      return {
+        answer: `${count} four${count === 1 ? '' : 's'} ${count === 1 ? 'has' : 'have'} been scored.`,
+        grounded: true,
+      };
+    }
+
+    case 'sixes': {
+      const count = await Ball.countDocuments({ matchId, batterRuns: 6 });
+      return {
+        answer: `${count} six${count === 1 ? '' : 'es'} ${count === 1 ? 'has' : 'have'} been scored.`,
+        grounded: true,
+      };
+    }
+
+    case 'who_batting': {
+      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('batter').lean();
+      if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
+      return {
+        answer: `${lastBall.batter} was the most recent batter on strike.`,
+        grounded: true,
+      };
+    }
+
+    case 'who_bowling': {
+      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('bowler').lean();
+      if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
+      return {
+        answer: `${lastBall.bowler} is currently bowling.`,
+        grounded: true,
+      };
+    }
+
+    case 'over_runs': {
+      const balls = await Ball.find({ matchId, over: parsed.over }).select('totalRuns').lean();
+      if (balls.length === 0) return { answer: INSUFFICIENT_DATA, grounded: true };
+      const runs = balls.reduce((sum, b) => sum + b.totalRuns, 0);
+      return {
+        answer: `${runs} run${runs === 1 ? '' : 's'} were scored in over ${parsed.over}.`,
+        grounded: true,
+      };
+    }
+
+    case 'last_over': {
+      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('over').lean();
+      if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
+      const targetOver = lastBall.over > 0 ? lastBall.over - 1 : 0;
+      const balls = await Ball.find({ matchId, over: targetOver }).select('totalRuns wicket').lean();
+      const runs = balls.reduce((sum, b) => sum + b.totalRuns, 0);
+      const wickets = balls.filter((b) => b.wicket).length;
+      return {
+        answer: `In over ${targetOver}, ${runs} run${runs === 1 ? '' : 's'} were scored with ${wickets} wicket${wickets === 1 ? '' : 's'}.`,
+        grounded: true,
+      };
+    }
+
+    default:
+      return { answer: UNRELATED_QUESTION, grounded: false };
+  }
+}

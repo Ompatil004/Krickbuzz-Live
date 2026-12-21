@@ -1,0 +1,437 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import http from 'http';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import WebSocket from 'ws';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+import app from '../src/app.js';
+import User from '../src/models/User.js';
+import Match from '../src/models/Match.js';
+import Ball from '../src/models/Ball.js';
+import {
+  calculateOvers,
+  calculateRunRate,
+  applyBallToScoreboard,
+  persistAndScoreBall,
+} from '../src/services/scoringService.js';
+import { ensureDemoMatch } from '../src/services/matchInitService.js';
+import { attachWebSocketServer } from '../src/websocket/websocketServer.js';
+import { matchHub } from '../src/websocket/matchHub.js';
+
+let mongoServer;
+let httpServer;
+let wss;
+let wsBaseUrl;
+
+function connectWs(path) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${wsBaseUrl}${path}`);
+    const messages = [];
+    ws.on('message', (data) => {
+      messages.push(JSON.parse(data.toString()));
+    });
+    ws.on('open', () => resolve({ ws, messages }));
+    ws.on('error', reject);
+  });
+}
+
+function waitForMessages(messages, count, timeoutMs = 3000) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (messages.length >= count) {
+        clearInterval(timer);
+        resolve(messages);
+      } else if (Date.now() - start > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timed out waiting for ${count} messages (got ${messages.length})`));
+      }
+    }, 20);
+  });
+}
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+  await Promise.all([User.syncIndexes(), Match.syncIndexes(), Ball.syncIndexes()]);
+
+  httpServer = http.createServer(app);
+  wss = attachWebSocketServer(httpServer);
+  await new Promise((resolve) => httpServer.listen(0, resolve));
+  const { port } = httpServer.address();
+  wsBaseUrl = `ws://127.0.0.1:${port}`;
+}, 120000);
+
+afterAll(async () => {
+  if (wss) await new Promise((resolve) => wss.close(resolve));
+  if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
+  await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  matchHub.closeAll();
+  await Promise.all([User.deleteMany({}), Match.deleteMany({}), Ball.deleteMany({})]);
+});
+
+describe('Cricket Scoring Engine', () => {
+  it('1. Four adds four runs', () => {
+    const next = applyBallToScoreboard(
+      { runs: 0, wickets: 0, legalBalls: 0 },
+      { totalRuns: 4, wicket: false, legalDelivery: true }
+    );
+    expect(next.runs).toBe(4);
+    expect(next.legalBalls).toBe(1);
+  });
+
+  it('2. Six adds six runs', () => {
+    const next = applyBallToScoreboard(
+      { runs: 4, wickets: 0, legalBalls: 1 },
+      { totalRuns: 6, wicket: false, legalDelivery: true }
+    );
+    expect(next.runs).toBe(10);
+    expect(next.legalBalls).toBe(2);
+  });
+
+  it('3. Wide adds runs without legal ball increment', () => {
+    const next = applyBallToScoreboard(
+      { runs: 10, wickets: 0, legalBalls: 2 },
+      { totalRuns: 1, wicket: false, legalDelivery: false }
+    );
+    expect(next.runs).toBe(11);
+    expect(next.legalBalls).toBe(2);
+    expect(next.overs).toBe('0.2');
+  });
+
+  it('4. No-ball adds runs without legal ball increment', () => {
+    const next = applyBallToScoreboard(
+      { runs: 10, wickets: 0, legalBalls: 2 },
+      { totalRuns: 5, wicket: false, legalDelivery: false }
+    );
+    expect(next.runs).toBe(15);
+    expect(next.legalBalls).toBe(2);
+  });
+
+  it('5. Bye increments legal balls', () => {
+    const next = applyBallToScoreboard(
+      { runs: 0, wickets: 0, legalBalls: 0 },
+      { totalRuns: 1, wicket: false, legalDelivery: true }
+    );
+    expect(next.runs).toBe(1);
+    expect(next.legalBalls).toBe(1);
+  });
+
+  it('6. Wicket increments wickets', () => {
+    const next = applyBallToScoreboard(
+      { runs: 20, wickets: 1, legalBalls: 5 },
+      { totalRuns: 0, wicket: true, legalDelivery: true }
+    );
+    expect(next.wickets).toBe(2);
+    expect(next.legalBalls).toBe(6);
+    expect(next.overs).toBe('1.0');
+  });
+
+  it('7. Over calculation is correct', () => {
+    expect(calculateOvers(6)).toBe('1.0');
+    expect(calculateOvers(8)).toBe('1.2');
+    expect(calculateOvers(17)).toBe('2.5');
+  });
+
+  it('8. Run rate is correct', () => {
+    expect(calculateRunRate(36, 18)).toBe(12);
+    expect(calculateRunRate(15, 12)).toBe(7.5);
+  });
+
+  it('9. Zero legal balls does not produce NaN or Infinity', () => {
+    const rr = calculateRunRate(5, 0);
+    expect(rr).toBe(0);
+    expect(Number.isNaN(rr)).toBe(false);
+    expect(Number.isFinite(rr)).toBe(true);
+  });
+});
+
+describe('Persistence & Sequence Generation', () => {
+  const sampleOutcome = () => ({
+    legalDelivery: true,
+    batterRuns: 1,
+    extraType: null,
+    extraRuns: 0,
+    totalRuns: 1,
+    wicket: false,
+    wicketType: null,
+    batter: 'V. Kohli',
+    bowler: 'M. Starc',
+  });
+
+  it('10. Ball is persisted with increasing seq', async () => {
+    await ensureDemoMatch();
+    const r1 = await persistAndScoreBall('demo', sampleOutcome);
+    const r2 = await persistAndScoreBall('demo', sampleOutcome);
+
+    expect(r1.ball.seq).toBe(1);
+    expect(r2.ball.seq).toBe(2);
+  });
+
+  it('11. Sequence remains correct after service restart (ensureDemoMatch preserves data)', async () => {
+    await ensureDemoMatch();
+    await persistAndScoreBall('demo', sampleOutcome);
+    await ensureDemoMatch(); // simulates restart
+    const r2 = await persistAndScoreBall('demo', sampleOutcome);
+
+    expect(r2.ball.seq).toBe(2);
+    expect(r2.match.scoreboard.runs).toBe(2);
+  });
+
+  it('12. Duplicate sequence is prevented by unique index', async () => {
+    await Ball.create({
+      matchId: 'demo',
+      seq: 1,
+      innings: 1,
+      over: 0,
+      ballInOver: 1,
+      batter: 'V. Kohli',
+      bowler: 'M. Starc',
+    });
+
+    await expect(
+      Ball.create({
+        matchId: 'demo',
+        seq: 1,
+        innings: 1,
+        over: 0,
+        ballInOver: 2,
+        batter: 'V. Kohli',
+        bowler: 'M. Starc',
+      })
+    ).rejects.toThrow();
+  });
+
+  it('13. Failed persistence does not broadcast', async () => {
+    await ensureDemoMatch();
+    const spy = vi.spyOn(matchHub, 'broadcastBall');
+    const createSpy = vi.spyOn(Ball, 'create').mockRejectedValueOnce(new Error('DB write failed'));
+
+    await expect(persistAndScoreBall('demo', sampleOutcome)).rejects.toThrow('DB write failed');
+    expect(spy).not.toHaveBeenCalled();
+
+    createSpy.mockRestore();
+    spy.mockRestore();
+  });
+});
+
+describe('Match APIs', () => {
+  it('14. GET /api/matches works', async () => {
+    await ensureDemoMatch();
+    const res = await request(app).get('/api/matches');
+    expect(res.status).toBe(200);
+    expect(res.body.matches).toHaveLength(1);
+    expect(res.body.matches[0].matchId).toBe('demo');
+  });
+
+  it('15. GET /api/matches/:id works', async () => {
+    await ensureDemoMatch();
+    const res = await request(app).get('/api/matches/demo');
+    expect(res.status).toBe(200);
+    expect(res.body.match.matchId).toBe('demo');
+  });
+
+  it('16 & 17. GET /api/matches/:id/balls returns sorted results and since filtering works', async () => {
+    await ensureDemoMatch();
+    await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+      wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+    }));
+    await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 4, extraType: null, extraRuns: 0, totalRuns: 4,
+      wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+    }));
+
+    const resAll = await request(app).get('/api/matches/demo/balls?since=0');
+    expect(resAll.status).toBe(200);
+    expect(resAll.body.balls.map((b) => b.seq)).toEqual([1, 2]);
+
+    const resSince1 = await request(app).get('/api/matches/demo/balls?since=1');
+    expect(resSince1.status).toBe(200);
+    expect(resSince1.body.balls.map((b) => b.seq)).toEqual([2]);
+  });
+
+  it('18. Invalid since is rejected with 400', async () => {
+    await ensureDemoMatch();
+    const res = await request(app).get('/api/matches/demo/balls?since=-5');
+    expect(res.status).toBe(400);
+  });
+
+  it('19. Unknown match returns 404', async () => {
+    const res = await request(app).get('/api/matches/unknown/balls');
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('WebSocket Hub & Replay Race Condition', () => {
+  const outcome = () => ({
+    legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+    wicket: false, wicketType: null, batter: 'V. Kohli', bowler: 'M. Starc',
+  });
+
+  it('20. New connection receives historical balls', async () => {
+    await ensureDemoMatch();
+    await persistAndScoreBall('demo', outcome);
+    await persistAndScoreBall('demo', outcome);
+
+    const { ws, messages } = await connectWs('/ws?matchId=demo&since=0');
+    await waitForMessages(messages, 2);
+    expect(messages.map((m) => m.seq)).toEqual([1, 2]);
+    ws.close();
+  });
+
+  it('21 & 25. New live ball reaches multiple connected clients with identical sequences', async () => {
+    await ensureDemoMatch();
+    const c1 = await connectWs('/ws?matchId=demo&since=0');
+    const c2 = await connectWs('/ws?matchId=demo&since=0');
+
+    const { ball } = await persistAndScoreBall('demo', outcome);
+    matchHub.broadcastBall(ball);
+
+    await Promise.all([waitForMessages(c1.messages, 1), waitForMessages(c2.messages, 1)]);
+    expect(c1.messages[0].seq).toBe(1);
+    expect(c2.messages[0].seq).toBe(1);
+
+    c1.ws.close();
+    c2.ws.close();
+  });
+
+  it('22, 23, 24. Reconnect receives missed balls before live events without duplicates', async () => {
+    await ensureDemoMatch();
+    await persistAndScoreBall('demo', outcome); // seq 1
+    await persistAndScoreBall('demo', outcome); // seq 2
+    await persistAndScoreBall('demo', outcome); // seq 3
+
+    const { ws, messages } = await connectWs('/ws?matchId=demo&since=1');
+    await waitForMessages(messages, 2);
+
+    const { ball: liveBall } = await persistAndScoreBall('demo', outcome); // seq 4
+    matchHub.broadcastBall(liveBall);
+
+    await waitForMessages(messages, 3);
+    expect(messages.map((m) => m.seq)).toEqual([2, 3, 4]);
+    ws.close();
+  });
+
+  it('26. Multiple match subscriptions remain isolated', async () => {
+    await ensureDemoMatch();
+    await Match.create({
+      matchId: 'match-2',
+      title: 'ENG vs SA',
+      teamA: { name: 'England', shortName: 'ENG' },
+      teamB: { name: 'South Africa', shortName: 'SA' },
+    });
+
+    const cDemo = await connectWs('/ws?matchId=demo&since=0');
+    const cOther = await connectWs('/ws?matchId=match-2&since=0');
+
+    const { ball } = await persistAndScoreBall('demo', outcome);
+    matchHub.broadcastBall(ball);
+
+    await waitForMessages(cDemo.messages, 1);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(cOther.messages).toHaveLength(0);
+
+    cDemo.ws.close();
+    cOther.ws.close();
+  });
+
+  it('27. Disconnect cleans up clients', async () => {
+    await ensureDemoMatch();
+    const { ws } = await connectWs('/ws?matchId=demo&since=0');
+    expect(matchHub.getClientCount('demo')).toBe(1);
+
+    ws.close();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(matchHub.getClientCount('demo')).toBe(0);
+  });
+
+  it('Replay race condition: live balls arriving during DB replay are buffered, ordered, and deduplicated', async () => {
+    await ensureDemoMatch();
+    await persistAndScoreBall('demo', outcome); // seq 1
+    await persistAndScoreBall('demo', outcome); // seq 2
+
+    // Simulate slow DB query during replay
+    const origFind = Ball.find.bind(Ball);
+    const findSpy = vi.spyOn(Ball, 'find').mockImplementationOnce((...args) => {
+      const query = origFind(...args);
+      const origLean = query.lean.bind(query);
+      query.lean = async () => {
+        const res = await origLean();
+        await new Promise((r) => setTimeout(r, 80));
+        return res;
+      };
+      return query;
+    });
+
+    const { ws, messages } = await connectWs('/ws?matchId=demo&since=0');
+
+    // Broadcast seq 3 while replay is still in progress
+    const { ball: ball3 } = await persistAndScoreBall('demo', outcome);
+    matchHub.broadcastBall(ball3);
+
+    await waitForMessages(messages, 3);
+    expect(messages.map((m) => m.seq)).toEqual([1, 2, 3]);
+
+    findSpy.mockRestore();
+    ws.close();
+  });
+});
+
+describe('Admin Simulation Endpoint (POST /api/matches/:id/simulate)', () => {
+  it('28. Fan receives 403 on simulate', async () => {
+    await ensureDemoMatch();
+    const signup = await request(app).post('/api/auth/signup').send({
+      name: 'Fan',
+      email: 'fan@example.com',
+      password: 'SecurePassword123',
+    });
+
+    const res = await request(app)
+      .post('/api/matches/demo/simulate')
+      .set('Authorization', `Bearer ${signup.body.token}`);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('29. Unauthenticated request receives 401', async () => {
+    await ensureDemoMatch();
+    const res = await request(app).post('/api/matches/demo/simulate');
+    expect(res.status).toBe(401);
+  });
+
+  it('30. Admin can trigger a simulated ball and fans receive it via WebSocket', async () => {
+    await ensureDemoMatch();
+    const passwordHash = await bcrypt.hash('AdminPassword123', 10);
+    await User.create({
+      name: 'Admin',
+      email: 'admin@example.com',
+      passwordHash,
+      role: 'admin',
+    });
+
+    const login = await request(app).post('/api/auth/login').send({
+      email: 'admin@example.com',
+      password: 'AdminPassword123',
+    });
+
+    const { ws, messages } = await connectWs('/ws?matchId=demo&since=0');
+
+    const res = await request(app)
+      .post('/api/matches/demo/simulate')
+      .set('Authorization', `Bearer ${login.body.token}`);
+
+    expect(res.status).toBe(201);
+    expect(res.body.ball.seq).toBe(1);
+
+    await waitForMessages(messages, 1);
+    expect(messages[0].seq).toBe(1);
+    ws.close();
+  });
+});

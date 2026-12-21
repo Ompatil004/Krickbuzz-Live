@@ -1,0 +1,242 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from '../context/AuthContext';
+import MainLayout from '../layouts/MainLayout';
+import HomePage from '../pages/HomePage';
+import * as api from '../services/api';
+
+// Mock WebSocket
+class MockWebSocket {
+  static instances = [];
+  constructor(url) {
+    this.url = url;
+    this.readyState = 1;
+    MockWebSocket.instances.push(this);
+    setTimeout(() => this.onopen?.(), 0);
+  }
+  close() {
+    this.readyState = 3;
+  }
+  emitMessage(payload) {
+    this.onmessage?.({ data: JSON.stringify(payload) });
+  }
+}
+
+globalThis.WebSocket = MockWebSocket;
+
+const mockMatch = {
+  matchId: 'demo',
+  title: 'India vs Australia — Live Demo Match',
+  status: 'live',
+  teamA: { name: 'India', shortName: 'IND' },
+  teamB: { name: 'Australia', shortName: 'AUS' },
+  currentInnings: 1,
+  battingTeam: 'IND',
+  bowlingTeam: 'AUS',
+  scoreboard: { runs: 10, wickets: 1, legalBalls: 2, overs: '0.2', runRate: 30 },
+};
+
+const mockBalls = [
+  {
+    matchId: 'demo',
+    seq: 1,
+    innings: 1,
+    over: 0,
+    ballInOver: 1,
+    legalDelivery: true,
+    batterRuns: 4,
+    extraType: null,
+    extraRuns: 0,
+    totalRuns: 4,
+    wicket: false,
+    wicketType: null,
+    batter: 'V. Kohli',
+    bowler: 'M. Starc',
+    commentary: null,
+  },
+];
+
+function renderApp() {
+  return render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<HomePage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>
+  );
+}
+
+describe('Krikbuzz Live Frontend', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    MockWebSocket.instances = [];
+    vi.restoreAllMocks();
+    vi.spyOn(api, 'getMatchApi').mockResolvedValue({ match: mockMatch });
+    vi.spyOn(api, 'getMatchBallsApi').mockResolvedValue({ balls: mockBalls });
+    vi.spyOn(api, 'getLeaderboardApi').mockResolvedValue({
+      leaderboard: [
+        { rank: 1, userId: 'u1', name: 'Fan One', points: 10, correctPredictions: 1 },
+      ],
+    });
+    vi.spyOn(api, 'getChatMessagesApi').mockResolvedValue({ messages: [] });
+    vi.spyOn(api, 'getMyPredictionsApi').mockResolvedValue({ predictions: [] });
+  });
+
+  it('renders scoreboard, ball feed, and leaderboard from API data', async () => {
+    renderApp();
+
+    await waitFor(() => {
+      expect(screen.getByText('10/1')).toBeInTheDocument();
+    });
+    expect(screen.getByText('(0.2 ov)')).toBeInTheDocument();
+    expect(screen.getByText('Fan One')).toBeInTheDocument();
+    expect(screen.getByText(/Ov 0\.1 • M\. Starc to V\. Kohli/)).toBeInTheDocument();
+  });
+
+  it('handles live ball, duplicate prevention, and commentary:update over WebSocket', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+
+    const ws = MockWebSocket.instances[0];
+    expect(ws.url).toContain('matchId=demo');
+
+    act(() => {
+      ws.emitMessage({
+        type: 'ball',
+        matchId: 'demo',
+        seq: 2,
+        data: {
+          innings: 1,
+          over: 0,
+          ballInOver: 2,
+          legalDelivery: true,
+          batterRuns: 6,
+          extraType: null,
+          extraRuns: 0,
+          totalRuns: 6,
+          wicket: false,
+          wicketType: null,
+          batter: 'V. Kohli',
+          bowler: 'M. Starc',
+          commentary: null,
+        },
+      });
+      // Duplicate seq 2 should be ignored
+      ws.emitMessage({
+        type: 'ball',
+        matchId: 'demo',
+        seq: 2,
+        data: {
+          innings: 1,
+          over: 0,
+          ballInOver: 2,
+          legalDelivery: true,
+          batterRuns: 6,
+          totalRuns: 6,
+          wicket: false,
+          batter: 'V. Kohli',
+          bowler: 'M. Starc',
+        },
+      });
+    });
+
+    expect(screen.getByText('16/1')).toBeInTheDocument();
+
+    act(() => {
+      ws.emitMessage({
+        type: 'commentary:update',
+        matchId: 'demo',
+        seq: 2,
+        commentary: 'Massive six over long-on!',
+      });
+    });
+
+    expect(screen.getByText('Massive six over long-on!')).toBeInTheDocument();
+  });
+
+  it('allows fan login, prediction submission, and locks after submission', async () => {
+    vi.spyOn(api, 'loginApi').mockResolvedValue({
+      token: 'jwt-token',
+      user: { id: 'u1', name: 'Om Patil', email: 'om@example.com', role: 'fan' },
+    });
+    vi.spyOn(api, 'submitPredictionApi').mockResolvedValue({
+      message: 'Prediction submitted successfully',
+      prediction: { innings: 1, over: 1, bucket: '6-10', points: 0, status: 'pending' },
+    });
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByText('Sign In')[0]);
+    fireEvent.change(screen.getByPlaceholderText('fan@example.com'), {
+      target: { value: 'om@example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), {
+      target: { value: 'SecurePassword123' },
+    });
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() => expect(screen.getByText('Om Patil')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Lock Prediction for Over 1/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/Locked for Over 1/i)).toBeInTheDocument()
+    );
+  });
+
+  it('handles chat moderation (422) and rate limit (429) errors', async () => {
+    localStorage.setItem('krikbuzz_token', 'jwt');
+    localStorage.setItem(
+      'krikbuzz_user',
+      JSON.stringify({ id: 'u1', name: 'Om Patil', email: 'om@example.com', role: 'fan' })
+    );
+
+    vi.spyOn(api, 'sendChatMessageApi')
+      .mockRejectedValueOnce({
+        response: { status: 422, data: { message: 'Your message was blocked by moderation.' } },
+      })
+      .mockRejectedValueOnce({
+        response: { status: 429, data: { error: { message: 'Rate limit exceeded.' } } },
+      });
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+
+    const input = screen.getByLabelText('Chat message');
+    fireEvent.change(input, { target: { value: 'bad msg' } });
+    fireEvent.click(screen.getByLabelText('Send message'));
+
+    await waitFor(() =>
+      expect(screen.getByText('Your message was blocked by moderation.')).toBeInTheDocument()
+    );
+
+    fireEvent.change(input, { target: { value: 'fast msg' } });
+    fireEvent.click(screen.getByLabelText('Send message'));
+
+    await waitFor(() =>
+      expect(screen.getByText('Rate limit exceeded.')).toBeInTheDocument()
+    );
+  });
+
+  it('submits Ask the Match question and displays backend answer', async () => {
+    vi.spyOn(api, 'askMatchApi').mockResolvedValue({
+      answer: 'V. Kohli is the top scorer with 10 runs.',
+    });
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Who is the top scorer?'));
+    await waitFor(() =>
+      expect(
+        screen.getByText('V. Kohli is the top scorer with 10 runs.')
+      ).toBeInTheDocument()
+    );
+  });
+});

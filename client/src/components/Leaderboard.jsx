@@ -1,0 +1,62 @@
+import { Trophy } from 'lucide-react';
+
+export default function Leaderboard({ entries = [], loading, error }) {
+  return (
+    <section
+      aria-label="Live Leaderboard"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+    >
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+        <Trophy className="w-4 h-4 text-amber-400" />
+        <h2 className="text-base font-semibold text-slate-100">Leaderboard</h2>
+      </div>
+
+      {loading && (
+        <p className="py-6 text-center text-sm text-slate-400">Loading leaderboard...</p>
+      )}
+
+      {!loading && error && (
+        <p className="py-6 text-center text-sm text-rose-400">{error}</p>
+      )}
+
+      {!loading && !error && entries.length === 0 && (
+        <p className="py-6 text-center text-sm text-slate-400">
+          No predictions scored yet.
+        </p>
+      )}
+
+      {!loading && !error && entries.length > 0 && (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-xs text-slate-400 border-b border-slate-800">
+                <th className="py-2 pr-2 font-medium">Rank</th>
+                <th className="py-2 px-2 font-medium">Fan</th>
+                <th className="py-2 px-2 font-medium text-right">Exact</th>
+                <th className="py-2 pl-2 font-medium text-right">Pts</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {entries.map((entry) => (
+                <tr key={entry.userId} className="text-slate-200">
+                  <td className="py-2 pr-2 font-semibold text-slate-400">
+                    #{entry.rank}
+                  </td>
+                  <td className="py-2 px-2 font-medium truncate max-w-[140px]">
+                    {entry.name}
+                  </td>
+                  <td className="py-2 px-2 text-right text-slate-400">
+                    {entry.correctPredictions ?? 0}
+                  </td>
+                  <td className="py-2 pl-2 text-right font-bold text-emerald-400">
+                    {entry.points}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
