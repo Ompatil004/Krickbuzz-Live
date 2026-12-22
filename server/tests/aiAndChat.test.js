@@ -13,7 +13,7 @@ import Ball from '../src/models/Ball.js';
 import ChatMessage from '../src/models/ChatMessage.js';
 import { ensureDemoMatch } from '../src/services/matchInitService.js';
 import { persistAndScoreBall } from '../src/services/scoringService.js';
-import { geminiService } from '../src/ai/geminiService.js';
+import { geminiService, parseGroqResponse } from '../src/ai/geminiService.js';
 import {
   generateCommentaryForBall,
   recoverPendingCommentary,
@@ -207,6 +207,28 @@ describe('AI Ball-by-Ball Commentary', () => {
     ]);
 
     expect(maxInFlight).toBeLessThanOrEqual(2);
+  });
+
+  it('7c. parseGroqResponse validates valid, empty, missing choices, and malformed responses', () => {
+    expect(
+      parseGroqResponse({
+        choices: [{ finish_reason: 'stop', message: { content: '  Great shot!  ' } }],
+      })
+    ).toBe('Great shot!');
+
+    expect(() =>
+      parseGroqResponse({
+        choices: [{ finish_reason: 'length', message: { content: '   ' } }],
+      })
+    ).toThrow(/Empty response from Groq \(finish_reason=length\)/);
+
+    expect(() => parseGroqResponse({ choices: [] })).toThrow(/missing choices/i);
+    expect(() => parseGroqResponse(null)).toThrow(/missing choices/i);
+    expect(() =>
+      parseGroqResponse({
+        choices: [{ message: { refusal: 'Policy violation' } }],
+      })
+    ).toThrow(/refused/i);
   });
 });
 

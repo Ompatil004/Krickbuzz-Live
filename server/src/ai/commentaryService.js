@@ -105,7 +105,9 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
     return commentary;
   } catch (err) {
     const isThrottled =
-      err.message?.includes('rate limit') || err.message?.includes('circuit breaker');
+      err.message?.includes('rate limit') ||
+      err.message?.includes('circuit breaker') ||
+      err.message?.includes('Empty response');
     if (!isThrottled) {
       console.error(
         `[Commentary] Failed for match "${ball.matchId}" seq ${ball.seq}:`,

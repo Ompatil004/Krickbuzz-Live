@@ -70,6 +70,30 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function parseGroqResponse(data) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.choices) || data.choices.length === 0) {
+    throw new Error('Malformed response from Groq: missing choices');
+  }
+
+  const choice = data.choices[0];
+  const message = choice?.message;
+  if (!message || typeof message !== 'object') {
+    throw new Error('Malformed response from Groq: missing message');
+  }
+
+  if (message.refusal) {
+    throw new Error('Groq refused to generate content');
+  }
+
+  const text = typeof message.content === 'string' ? message.content.trim() : '';
+  if (!text) {
+    const reason = choice.finish_reason || 'unknown';
+    throw new Error(`Empty response from Groq (finish_reason=${reason})`);
+  }
+
+  return text;
+}
+
 async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
   const messages = [];
   if (systemPrompt) {
@@ -88,7 +112,7 @@ async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
         model: env.GROQ_MODEL,
         messages,
         temperature: 0.4,
-        max_tokens: 150,
+        max_tokens: 400,
       }),
     }),
     timeoutMs
@@ -105,11 +129,7 @@ async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
   }
 
   const data = await response.json();
-  const text = data?.choices?.[0]?.message?.content?.trim();
-  if (!text) {
-    throw new Error('Empty response from Groq');
-  }
-  return text;
+  return parseGroqResponse(data);
 }
 
 async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
