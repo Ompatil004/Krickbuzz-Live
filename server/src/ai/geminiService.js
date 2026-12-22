@@ -163,10 +163,12 @@ export const geminiService = {
           lastError = err;
           consecutiveFailures += 1;
 
-          if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
-            circuitOpenUntil = Date.now() + Math.max(CIRCUIT_OPEN_MS, err.retryAfterMs || 0);
+          // Never retry on HTTP 429; open circuit breaker and respect Retry-After
+          if (err.status === 429 || consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+            const openMs = Math.max(CIRCUIT_OPEN_MS, err.retryAfterMs || 0);
+            circuitOpenUntil = Date.now() + openMs;
             console.warn(
-              `[AI] Circuit breaker opened for ${Math.round((circuitOpenUntil - Date.now()) / 1000)}s`
+              `[AI] Circuit breaker opened for ${Math.round(openMs / 1000)}s (status=${err.status || 'error'})`
             );
             break;
           }

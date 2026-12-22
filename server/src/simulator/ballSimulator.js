@@ -66,6 +66,10 @@ export async function startSimulator(
       }
     } catch (err) {
       console.error(`[Simulator:${matchId}] Error generating ball:`, err.message);
+      if (err.message?.includes('already completed')) {
+        stopSimulator(matchId);
+        return;
+      }
     }
 
     if (state.running) {

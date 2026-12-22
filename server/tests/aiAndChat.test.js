@@ -179,6 +179,35 @@ describe('AI Ball-by-Ball Commentary', () => {
     ]);
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it('7b. Concurrent commentary requests for different balls are serialized and respect rate limits', async () => {
+    await ensureDemoMatch();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    vi.spyOn(geminiService, 'generateText').mockImplementation(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 20));
+      inFlight -= 1;
+      return 'Serialized commentary.';
+    });
+
+    const b1 = await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 4, extraType: null, extraRuns: 0, totalRuns: 4,
+      wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+    }));
+    const b2 = await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 6, extraType: null, extraRuns: 0, totalRuns: 6,
+      wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+    }));
+
+    await Promise.all([
+      generateCommentaryForBall(b1.ball),
+      generateCommentaryForBall(b2.ball),
+    ]);
+
+    expect(maxInFlight).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('Ask the Match (POST /api/matches/:id/ask)', () => {

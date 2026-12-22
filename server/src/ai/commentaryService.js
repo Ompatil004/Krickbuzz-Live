@@ -104,10 +104,14 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
     matchHub.broadcastCommentary(claimed.matchId, claimed.seq, commentary);
     return commentary;
   } catch (err) {
-    console.error(
-      `[Commentary] Failed for match "${ball.matchId}" seq ${ball.seq}:`,
-      err.message
-    );
+    const isThrottled =
+      err.message?.includes('rate limit') || err.message?.includes('circuit breaker');
+    if (!isThrottled) {
+      console.error(
+        `[Commentary] Failed for match "${ball.matchId}" seq ${ball.seq}:`,
+        err.message
+      );
+    }
     await Ball.updateOne(
       { _id: ball._id, commentaryStatus: 'processing' },
       { $set: { commentaryStatus: 'failed' } }
