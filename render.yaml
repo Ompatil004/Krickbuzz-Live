@@ -3,7 +3,7 @@ services:
     name: krikbuzz-live-api
     env: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install --include=optional
     startCommand: npm run start:server
     healthCheckPath: /api/health
     envVars:
