@@ -86,8 +86,15 @@ export function useMatchSocket(
       unmounted = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (ws) {
+        ws.onmessage = null;
+        ws.onerror = null;
         ws.onclose = null;
-        ws.close();
+        if (ws.readyState === WebSocket.CONNECTING) {
+          ws.onopen = () => ws.close();
+        } else if (ws.readyState === WebSocket.OPEN) {
+          ws.onopen = null;
+          ws.close();
+        }
       }
     };
   }, [matchId]);

@@ -3,7 +3,7 @@ import Ball from '../models/Ball.js';
 const MAX_REPLAY_BUFFER = 500;
 const MAX_BUFFERED_BYTES = 1024 * 1024; // 1 MB slow-consumer limit
 
-export function formatBallMessage(ball) {
+export function formatBallMessage(ball, match = null) {
   return JSON.stringify({
     type: 'ball',
     matchId: ball.matchId,
@@ -24,6 +24,25 @@ export function formatBallMessage(ball) {
       commentary: ball.commentary ?? null,
       commentaryStatus: ball.commentaryStatus ?? 'pending',
     },
+    ...(match
+      ? {
+          match: {
+            status: match.status,
+            currentInnings: match.currentInnings,
+            battingTeam: match.battingTeam,
+            bowlingTeam: match.bowlingTeam,
+            target: match.target ?? null,
+            winner: match.winner ?? null,
+            firstInningsScore: match.firstInningsScore ?? null,
+            scoreboard: match.scoreboard,
+            matchCycleId: match.matchCycleId || 1,
+            striker: match.striker,
+            nonStriker: match.nonStriker,
+            currentBowler: match.currentBowler,
+            inningsStats: match.inningsStats || [],
+          },
+        }
+      : {}),
   });
 }
 
@@ -134,11 +153,11 @@ class MatchHub {
   /**
    * Broadcasts a persisted ball to all clients subscribed to ball.matchId.
    */
-  broadcastBall(ball) {
+  broadcastBall(ball, match = null) {
     const clients = this.rooms.get(ball.matchId);
     if (!clients || clients.size === 0) return;
 
-    const serialized = formatBallMessage(ball);
+    const serialized = formatBallMessage(ball, match);
 
     for (const client of clients) {
       if (client.ws.readyState !== client.ws.OPEN) {

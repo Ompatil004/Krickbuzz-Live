@@ -1,0 +1,28 @@
+export const DEMO_SQUADS = {
+  IND: [
+    { name: 'R. Sharma', role: 'Batter', isCaptain: true, isWicketkeeper: false, battingOrder: 1 },
+    { name: 'S. Gill', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 2 },
+    { name: 'V. Kohli', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 3 },
+    { name: 'S. Yadav', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 4 },
+    { name: 'K.L. Rahul', role: 'WK-Batter', isCaptain: false, isWicketkeeper: true, battingOrder: 5 },
+    { name: 'H. Pandya', role: 'All-Rounder', isCaptain: false, isWicketkeeper: false, battingOrder: 6 },
+    { name: 'R. Jadeja', role: 'All-Rounder', isCaptain: false, isWicketkeeper: false, battingOrder: 7 },
+    { name: 'A. Patel', role: 'All-Rounder', isCaptain: false, isWicketkeeper: false, battingOrder: 8 },
+    { name: 'K. Yadav', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 9 },
+    { name: 'J. Bumrah', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 10 },
+    { name: 'M. Siraj', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 11 },
+  ],
+  AUS: [
+    { name: 'T. Head', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 1 },
+    { name: 'M. Marsh', role: 'All-Rounder', isCaptain: true, isWicketkeeper: false, battingOrder: 2 },
+    { name: 'S. Smith', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 3 },
+    { name: 'G. Maxwell', role: 'All-Rounder', isCaptain: false, isWicketkeeper: false, battingOrder: 4 },
+    { name: 'J. Inglis', role: 'WK-Batter', isCaptain: false, isWicketkeeper: true, battingOrder: 5 },
+    { name: 'M. Stoinis', role: 'All-Rounder', isCaptain: false, isWicketkeeper: false, battingOrder: 6 },
+    { name: 'T. David', role: 'Batter', isCaptain: false, isWicketkeeper: false, battingOrder: 7 },
+    { name: 'P. Cummins', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 8 },
+    { name: 'M. Starc', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 9 },
+    { name: 'A. Zampa', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 10 },
+    { name: 'J. Hazlewood', role: 'Bowler', isCaptain: false, isWicketkeeper: false, battingOrder: 11 },
+  ],
+};

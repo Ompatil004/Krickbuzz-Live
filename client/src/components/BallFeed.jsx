@@ -1,12 +1,14 @@
+import { useState } from 'react';
+
 function getBadge(ball) {
   if (ball.wicket) {
     return { label: 'W', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
   }
   if (ball.batterRuns === 6) {
-    return { label: '6', cls: 'bg-emerald-500/25 text-emerald-300 border-emerald-500/50' };
+    return { label: '6', cls: 'bg-blue-500/25 text-blue-300 border-blue-500/50' };
   }
   if (ball.batterRuns === 4) {
-    return { label: '4', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' };
+    return { label: '4', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
   }
   if (ball.extraType) {
     return {
@@ -20,8 +22,11 @@ function getBadge(ball) {
   };
 }
 
-export default function BallFeed({ balls = [], loading, error }) {
+export default function BallFeed({ balls = [], loading, error, pageSize = 15 }) {
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const ordered = [...balls].sort((a, b) => b.seq - a.seq);
+  const visible = ordered.slice(0, visibleCount);
+  const hasMore = ordered.length > visibleCount;
 
   return (
     <section
@@ -30,7 +35,9 @@ export default function BallFeed({ balls = [], loading, error }) {
     >
       <div className="flex items-center justify-between border-b border-slate-800 pb-3">
         <h2 className="text-base font-semibold text-slate-100">Ball-by-Ball</h2>
-        <span className="text-xs text-slate-400">{balls.length} deliveries</span>
+        <span className="text-xs text-slate-400">
+          Showing {visible.length} of {balls.length} deliveries
+        </span>
       </div>
 
       {loading && (
@@ -47,40 +54,54 @@ export default function BallFeed({ balls = [], loading, error }) {
         </p>
       )}
 
-      {!loading && !error && ordered.length > 0 && (
-        <ul className="mt-3 space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-          {ordered.map((ball) => {
-            const badge = getBadge(ball);
-            return (
-              <li
-                key={ball.seq}
-                className="rounded-lg border border-slate-800/90 bg-slate-950/60 p-3 flex items-start gap-3"
-              >
-                <span
-                  className={`shrink-0 inline-flex items-center justify-center min-w-[2.25rem] h-8 px-2 rounded-md border text-xs font-bold ${badge.cls}`}
+      {!loading && !error && visible.length > 0 && (
+        <>
+          <ul className="mt-3 space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+            {visible.map((ball) => {
+              const badge = getBadge(ball);
+              return (
+                <li
+                  key={ball.seq}
+                  className="rounded-lg border border-slate-800/90 bg-slate-950/60 p-3 flex items-start gap-3"
                 >
-                  {badge.label}
-                </span>
+                  <span
+                    className={`shrink-0 inline-flex items-center justify-center min-w-[2.25rem] h-8 px-2 rounded-md border text-xs font-bold ${badge.cls}`}
+                  >
+                    {badge.label}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                    <span className="font-semibold text-slate-200">
-                      Ov {ball.over}.{ball.ballInOver} • {ball.bowler} to {ball.batter}
-                    </span>
-                    <span>#{ball.seq}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                      <span className="font-semibold text-slate-200">
+                        Ov {ball.over}.{ball.ballInOver} • {ball.bowler} to {ball.batter}
+                      </span>
+                      <span>#{ball.seq}</span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-300">
+                      {ball.commentary
+                        ? ball.commentary
+                        : ball.wicket
+                          ? `WICKET! ${ball.batter} is out (${ball.wicketType || 'out'}).`
+                          : `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} scored.`}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-slate-300">
-                    {ball.commentary
-                      ? ball.commentary
-                      : ball.wicket
-                        ? `WICKET! ${ball.batter} is out (${ball.wicketType || 'out'}).`
-                        : `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} scored.`}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+
+          {hasMore && (
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + pageSize)}
+                className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition"
+              >
+                Load More ({ordered.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

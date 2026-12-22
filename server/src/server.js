@@ -66,7 +66,7 @@ async function startServer() {
     // 7. Start demo match simulator if enabled
     if (demoMatch.simulatorEnabled) {
       startSimulator(demoMatch.matchId, {
-        onBallGenerated: (ball) => matchHub.broadcastBall(ball),
+        onBallGenerated: (ball, match) => matchHub.broadcastBall(ball, match),
       });
     }
   } catch (err) {

@@ -3,7 +3,7 @@ import { persistAndScoreBall } from '../services/scoringService.js';
 import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
 
-const DEFAULT_INTERVAL_MS = 2500;
+const DEFAULT_INTERVAL_MS = 3000;
 const activeSimulators = new Map();
 
 /**
@@ -61,8 +61,36 @@ export async function startSimulator(
     try {
       const { match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
       if (updatedMatch.status === 'completed') {
-        stopSimulator(matchId);
-        return;
+        if (matchId === 'demo') {
+          // Automatically start a new T20 match cycle while preserving previous deliveries
+          await Match.updateOne(
+            { matchId: 'demo' },
+            {
+              $inc: { matchCycleId: 1 },
+              $set: {
+                status: 'live',
+                simulatorEnabled: true,
+                currentInnings: 1,
+                battingTeam: updatedMatch.teamA?.shortName || 'IND',
+                bowlingTeam: updatedMatch.teamB?.shortName || 'AUS',
+                target: null,
+                winner: null,
+                inningsStats: [],
+                scoreboard: {
+                  runs: 0,
+                  wickets: 0,
+                  legalBalls: 0,
+                  overs: '0.0',
+                  runRate: 0,
+                },
+              },
+            }
+          );
+          console.log('[Simulator:demo] Match completed; starting new T20 match cycle');
+        } else {
+          stopSimulator(matchId);
+          return;
+        }
       }
     } catch (err) {
       console.error(`[Simulator:${matchId}] Error generating ball:`, err.message);

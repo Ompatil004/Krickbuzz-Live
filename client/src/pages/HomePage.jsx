@@ -10,6 +10,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import Scoreboard from '../components/Scoreboard';
+import LiveStats from '../components/LiveStats';
+import ScorecardTab from '../components/ScorecardTab';
+import SquadsTab from '../components/SquadsTab';
 import BallFeed from '../components/BallFeed';
 import PredictionPanel from '../components/PredictionPanel';
 import Leaderboard from '../components/Leaderboard';
@@ -18,10 +21,21 @@ import AskMatch from '../components/AskMatch';
 
 const MATCH_ID = 'demo';
 
+const TABS = [
+  { id: 'live', label: 'Live' },
+  { id: 'scorecard', label: 'Scorecard' },
+  { id: 'commentary', label: 'Commentary' },
+  { id: 'squads', label: 'Squads' },
+  { id: 'predictions', label: 'Predictions' },
+  { id: 'chat', label: 'Fan Chat' },
+  { id: 'ask', label: 'Ask AI' },
+];
+
 export default function HomePage() {
   const { openAuthModal } = useOutletContext() || {};
   const { isAuthenticated } = useAuth();
 
+  const [activeTab, setActiveTab] = useState('live');
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -31,7 +45,6 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Initial data load
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -63,7 +76,6 @@ export default function HomePage() {
     };
   }, []);
 
-  // Fetch user's predictions when authenticated
   useEffect(() => {
     if (!isAuthenticated) {
       setMyPredictions([]);
@@ -94,6 +106,12 @@ export default function HomePage() {
 
     setMatch((prev) => {
       if (!prev) return prev;
+      if (msg.match) {
+        return {
+          ...prev,
+          ...msg.match,
+        };
+      }
       const sb = prev.scoreboard || { runs: 0, wickets: 0, legalBalls: 0 };
       const runs = sb.runs + incoming.totalRuns;
       const wickets = sb.wickets + (incoming.wicket ? 1 : 0);
@@ -164,13 +182,65 @@ export default function HomePage() {
         connectionStatus={connectionStatus}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <div className="lg:col-span-2 space-y-4 sm:space-y-6">
-          <BallFeed balls={balls} loading={false} error="" />
-          <AskMatch matchId={MATCH_ID} />
-        </div>
+      {/* Sticky Navigation Tabs */}
+      <nav
+        aria-label="Match Sections"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800 sticky top-14 z-10 bg-slate-950/95 backdrop-blur pt-1"
+      >
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`shrink-0 px-3.5 py-2 rounded-t-lg text-xs sm:text-sm font-semibold border-b-2 transition ${
+              activeTab === tab.id
+                ? 'border-blue-500 text-blue-400 bg-slate-900/60'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
 
-        <div className="space-y-4 sm:space-y-6">
+      {activeTab === 'live' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
+            <LiveStats match={match} balls={balls} />
+            <BallFeed balls={balls} loading={false} error="" pageSize={10} />
+            <AskMatch matchId={MATCH_ID} />
+          </div>
+          <div className="space-y-4 sm:space-y-6">
+            <PredictionPanel
+              matchId={MATCH_ID}
+              match={match}
+              balls={balls}
+              myPredictions={myPredictions}
+              onPredictionSubmitted={(pred) =>
+                setMyPredictions((prev) => [...prev, pred])
+              }
+              onOpenAuth={openAuthModal}
+            />
+            <Leaderboard entries={leaderboard} loading={false} error="" />
+            <FanChat
+              matchId={MATCH_ID}
+              messages={chatMessages}
+              loading={false}
+              error=""
+              onMessageSent={handleChatMessage}
+              onOpenAuth={openAuthModal}
+            />
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'scorecard' && <ScorecardTab match={match} />}
+      {activeTab === 'commentary' && (
+        <BallFeed balls={balls} loading={false} error="" pageSize={20} />
+      )}
+      {activeTab === 'squads' && <SquadsTab match={match} />}
+      {activeTab === 'predictions' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <PredictionPanel
             matchId={MATCH_ID}
             match={match}
@@ -182,16 +252,19 @@ export default function HomePage() {
             onOpenAuth={openAuthModal}
           />
           <Leaderboard entries={leaderboard} loading={false} error="" />
-          <FanChat
-            matchId={MATCH_ID}
-            messages={chatMessages}
-            loading={false}
-            error=""
-            onMessageSent={handleChatMessage}
-            onOpenAuth={openAuthModal}
-          />
         </div>
-      </div>
+      )}
+      {activeTab === 'chat' && (
+        <FanChat
+          matchId={MATCH_ID}
+          messages={chatMessages}
+          loading={false}
+          error=""
+          onMessageSent={handleChatMessage}
+          onOpenAuth={openAuthModal}
+        />
+      )}
+      {activeTab === 'ask' && <AskMatch matchId={MATCH_ID} />}
     </div>
   );
 }

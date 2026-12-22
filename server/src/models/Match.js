@@ -68,6 +68,34 @@ const matchSchema = new mongoose.Schema(
       default: 20,
       min: 1,
     },
+    target: {
+      type: Number,
+      default: null,
+    },
+    winner: {
+      type: String,
+      default: null,
+    },
+    firstInningsScore: {
+      runs: { type: Number, default: 0 },
+      wickets: { type: Number, default: 0 },
+      overs: { type: String, default: '0.0' },
+    },
+    matchCycleId: {
+      type: Number,
+      default: 1,
+    },
+    striker: { type: String, default: 'R. Sharma' },
+    nonStriker: { type: String, default: 'S. Gill' },
+    currentBowler: { type: String, default: 'M. Starc' },
+    squads: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({}),
+    },
+    inningsStats: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: () => [],
+    },
   },
   {
     timestamps: true,

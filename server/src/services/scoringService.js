@@ -1,6 +1,7 @@
 import Match from '../models/Match.js';
 import Ball from '../models/Ball.js';
 import { scoreCompletedOver } from './predictionService.js';
+import { DEMO_SQUADS } from '../simulator/squads.js';
 
 // Per-match promise queue to serialize sequence generation and scoreboard updates
 const matchQueues = new Map();
@@ -90,6 +91,7 @@ export function persistAndScoreBall(matchId, generateBallFn) {
 
     const ball = await Ball.create({
       matchId,
+      matchCycleId: match.matchCycleId || 1,
       seq: nextSeq,
       innings: outcome.innings ?? (match.currentInnings || 1),
       over,
@@ -101,19 +103,145 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       totalRuns: outcome.totalRuns,
       wicket: outcome.wicket,
       wicketType: outcome.wicketType ?? null,
-      batter: outcome.batter,
-      bowler: outcome.bowler,
+      batter: outcome.batter || match.striker || 'R. Sharma',
+      bowler: outcome.bowler || match.currentBowler || 'M. Starc',
       commentary: null,
       commentaryStatus: 'pending',
     });
 
     match.scoreboard = applyBallToScoreboard(match.scoreboard, ball);
 
-    if (match.scoreboard.wickets >= 10 || match.scoreboard.legalBalls >= maxBalls) {
+    // Update inningsStats for current innings
+    const battingTeamKey = match.battingTeam || 'IND';
+    const bowlingTeamKey = match.bowlingTeam || 'AUS';
+    const squads = match.squads && match.squads.IND ? match.squads : DEMO_SQUADS;
+    const battingSquad = squads[battingTeamKey] || DEMO_SQUADS.IND;
+    const bowlingSquad = squads[bowlingTeamKey] || DEMO_SQUADS.AUS;
+
+    const inningsList = Array.isArray(match.inningsStats) ? [...match.inningsStats] : [];
+    let currentInnStat = inningsList.find((i) => i.inningsNumber === ball.innings);
+    if (!currentInnStat) {
+      currentInnStat = {
+        inningsNumber: ball.innings,
+        battingTeam: battingTeamKey,
+        bowlingTeam: bowlingTeamKey,
+        batting: [],
+        bowling: [],
+        extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+        fallOfWickets: [],
+      };
+      inningsList.push(currentInnStat);
+    }
+
+    // Update batter stats
+    let batterRow = currentInnStat.batting.find((b) => b.name === ball.batter);
+    if (!batterRow) {
+      batterRow = { name: ball.batter, runs: 0, balls: 0, fours: 0, sixes: 0, out: false, dismissal: 'not out' };
+      currentInnStat.batting.push(batterRow);
+    }
+    batterRow.runs += ball.batterRuns;
+    if (ball.extraType !== 'wide') batterRow.balls += 1;
+    if (ball.batterRuns === 4) batterRow.fours += 1;
+    if (ball.batterRuns === 6) batterRow.sixes += 1;
+    if (ball.wicket) {
+      batterRow.out = true;
+      batterRow.dismissal = `${ball.wicketType || 'out'} b ${ball.bowler}`;
+      currentInnStat.fallOfWickets.push({
+        wicketNumber: match.scoreboard.wickets,
+        score: match.scoreboard.runs,
+        overs: match.scoreboard.overs,
+        batter: ball.batter,
+      });
+    }
+
+    // Update extras
+    if (ball.extraType === 'wide') currentInnStat.extras.wides += ball.extraRuns;
+    if (ball.extraType === 'noball') currentInnStat.extras.noballs += ball.extraRuns;
+    if (ball.extraType === 'bye') currentInnStat.extras.byes += ball.extraRuns;
+    if (ball.extraType === 'legbye') currentInnStat.extras.legbyes += ball.extraRuns;
+    currentInnStat.extras.total += ball.extraRuns;
+
+    // Update bowler stats
+    let bowlerRow = currentInnStat.bowling.find((b) => b.name === ball.bowler);
+    if (!bowlerRow) {
+      bowlerRow = { name: ball.bowler, balls: 0, overs: '0.0', maidens: 0, runs: 0, wickets: 0 };
+      currentInnStat.bowling.push(bowlerRow);
+    }
+    if (ball.legalDelivery) {
+      bowlerRow.balls += 1;
+      bowlerRow.overs = calculateOvers(bowlerRow.balls);
+    }
+    if (ball.extraType !== 'bye' && ball.extraType !== 'legbye') {
+      bowlerRow.runs += ball.totalRuns;
+    }
+    if (ball.wicket && ball.wicketType !== 'runout') {
+      bowlerRow.wickets += 1;
+    }
+
+    match.inningsStats = inningsList;
+    match.markModified('inningsStats');
+
+    // Rotate strike & update striker/nonStriker/currentBowler
+    if (ball.wicket && match.scoreboard.wickets < 10) {
+      const nextIdx = Math.min(battingSquad.length - 1, match.scoreboard.wickets + 1);
+      match.striker = battingSquad[nextIdx]?.name || match.striker;
+    } else if (ball.batterRuns % 2 === 1) {
+      const temp = match.striker;
+      match.striker = match.nonStriker;
+      match.nonStriker = temp;
+    }
+    if (ball.legalDelivery && ball.ballInOver === 6) {
+      const temp = match.striker;
+      match.striker = match.nonStriker;
+      match.nonStriker = temp;
+      const bowlers = bowlingSquad.filter((p) => p.role === 'Bowler' || p.role === 'All-Rounder');
+      if (bowlers.length > 0) {
+        const nextBowler = bowlers[(over + 1) % bowlers.length];
+        match.currentBowler = nextBowler.name;
+      }
+    }
+
+    const inningsEnded =
+      match.scoreboard.wickets >= 10 || match.scoreboard.legalBalls >= maxBalls;
+    const targetReached =
+      match.currentInnings === 2 &&
+      match.target !== null &&
+      match.scoreboard.runs >= match.target;
+
+    if (match.currentInnings === 1 && inningsEnded) {
+      match.firstInningsScore = {
+        runs: match.scoreboard.runs,
+        wickets: match.scoreboard.wickets,
+        overs: match.scoreboard.overs,
+      };
+      match.target = match.scoreboard.runs + 1;
+      match.currentInnings = 2;
+      const prevBatting = match.battingTeam || match.teamA.shortName;
+      const prevBowling = match.bowlingTeam || match.teamB.shortName;
+      match.battingTeam = prevBowling;
+      match.bowlingTeam = prevBatting;
+      match.scoreboard = {
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        overs: '0.0',
+        runRate: 0,
+      };
+      console.log(
+        `[Scoring] Match "${matchId}" Innings 1 complete. Target for ${match.battingTeam}: ${match.target}`
+      );
+    } else if (match.currentInnings === 2 && (targetReached || inningsEnded)) {
+      if (targetReached) {
+        match.winner = `${match.battingTeam} won by ${10 - match.scoreboard.wickets} wickets`;
+      } else if (match.target !== null && match.scoreboard.runs === match.target - 1) {
+        match.winner = 'Match Tied';
+      } else if (match.target !== null) {
+        match.winner = `${match.bowlingTeam} won by ${match.target - 1 - match.scoreboard.runs} runs`;
+      }
       match.status = 'completed';
       match.simulatorEnabled = false;
       console.log(
-        `[Scoring] Match "${matchId}" completed (${match.scoreboard.runs}/${match.scoreboard.wickets} in ${match.scoreboard.overs} ov)`
+        `[Scoring] Match "${matchId}" completed (${match.scoreboard.runs}/${match.scoreboard.wickets} in ${match.scoreboard.overs} ov). ${match.winner || ''}`
       );
     }
 

@@ -62,8 +62,8 @@ export async function getMatchBalls(req, res, next) {
 
 export async function simulateMatchBall(req, res, next) {
   try {
-    const { ball, match } = await simulateSingleBall(req.params.id, (persistedBall) => {
-      matchHub.broadcastBall(persistedBall);
+    const { ball, match } = await simulateSingleBall(req.params.id, (persistedBall, updatedMatch) => {
+      matchHub.broadcastBall(persistedBall, updatedMatch);
     });
 
     return res.status(201).json({ ball, scoreboard: match.scoreboard });

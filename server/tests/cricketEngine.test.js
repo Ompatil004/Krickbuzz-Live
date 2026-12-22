@@ -436,8 +436,8 @@ describe('Admin Simulation Endpoint (POST /api/matches/:id/simulate)', () => {
   });
 });
 
-describe('Match Completion (10 Wickets & Max Overs)', () => {
-  it('31. Stops at 10 wickets, marks match completed, and prevents wickets > 10', async () => {
+describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
+  it('31. 10 wickets in Innings 1 transitions to Innings 2; 10 wickets in Innings 2 completes match', async () => {
     await ensureDemoMatch();
     for (let i = 0; i < 10; i++) {
       await persistAndScoreBall('demo', () => ({
@@ -446,10 +446,23 @@ describe('Match Completion (10 Wickets & Max Overs)', () => {
       }));
     }
 
-    const match = await Match.findOne({ matchId: 'demo' }).lean();
+    let match = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(match.currentInnings).toBe(2);
+    expect(match.target).toBe(1);
+    expect(match.scoreboard.wickets).toBe(0);
+
+    for (let i = 0; i < 10; i++) {
+      await persistAndScoreBall('demo', () => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: true, wicketType: 'bowled', batter: 'A', bowler: 'B',
+      }));
+    }
+
+    match = await Match.findOne({ matchId: 'demo' }).lean();
     expect(match.scoreboard.wickets).toBe(10);
     expect(match.status).toBe('completed');
     expect(match.simulatorEnabled).toBe(false);
+    expect(match.winner).toBe('Match Tied');
 
     await expect(
       persistAndScoreBall('demo', () => ({
@@ -459,7 +472,7 @@ describe('Match Completion (10 Wickets & Max Overs)', () => {
     ).rejects.toThrow(/already completed/i);
   });
 
-  it('32. Stops at configured maxOvers and marks match completed', async () => {
+  it('32. Stops at configured maxOvers in Innings 2 and declares winner', async () => {
     await Match.create({
       matchId: 'short-match',
       title: 'Short Match',
@@ -467,8 +480,11 @@ describe('Match Completion (10 Wickets & Max Overs)', () => {
       maxOvers: 1,
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: 'Australia', shortName: 'AUS' },
+      battingTeam: 'IND',
+      bowlingTeam: 'AUS',
     });
 
+    // Innings 1: 6 runs in 1 over -> Target 7
     for (let i = 0; i < 6; i++) {
       await persistAndScoreBall('short-match', () => ({
         legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
@@ -476,8 +492,39 @@ describe('Match Completion (10 Wickets & Max Overs)', () => {
       }));
     }
 
+    // Innings 2: 0 runs in 1 over -> IND wins by 6 runs
+    for (let i = 0; i < 6; i++) {
+      await persistAndScoreBall('short-match', () => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: false, wicketType: null, batter: 'A', bowler: 'B',
+      }));
+    }
+
     const match = await Match.findOne({ matchId: 'short-match' }).lean();
     expect(match.scoreboard.legalBalls).toBe(6);
     expect(match.status).toBe('completed');
+    expect(match.winner).toBe('IND won by 6 runs');
+  });
+
+  it('33. Legacy completed Innings 1 demo match transitions to Innings 2 on startup', async () => {
+    await Match.create({
+      matchId: 'demo',
+      title: 'India vs Australia — Live Demo Match',
+      status: 'completed',
+      currentInnings: 1,
+      battingTeam: 'IND',
+      bowlingTeam: 'AUS',
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+      scoreboard: { runs: 197, wickets: 2, legalBalls: 120, overs: '20.0', runRate: 9.85 },
+    });
+
+    const recovered = await ensureDemoMatch();
+    expect(recovered.status).toBe('live');
+    expect(recovered.currentInnings).toBe(2);
+    expect(recovered.target).toBe(198);
+    expect(recovered.battingTeam).toBe('AUS');
+    expect(recovered.firstInningsScore.runs).toBe(197);
+    expect(recovered.scoreboard.runs).toBe(0);
   });
 });
