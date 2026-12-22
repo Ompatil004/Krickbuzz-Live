@@ -5,6 +5,7 @@ import { AuthProvider } from '../context/AuthContext';
 import MainLayout from '../layouts/MainLayout';
 import HomePage from '../pages/HomePage';
 import * as api from '../services/api';
+import { normalizeApiUrl, normalizeWsUrl } from '../config/env';
 
 // Mock WebSocket
 class MockWebSocket {
@@ -238,5 +239,24 @@ describe('Krikbuzz Live Frontend', () => {
         screen.getByText('V. Kohli is the top scorer with 10 runs.')
       ).toBeInTheDocument()
     );
+  });
+
+  it('normalizes API and WebSocket URLs and rejects missing production config', () => {
+    expect(normalizeApiUrl('https://krickbuzz-live-44wt.onrender.com/', true)).toBe(
+      'https://krickbuzz-live-44wt.onrender.com/api'
+    );
+    expect(normalizeApiUrl('https://krickbuzz-live-44wt.onrender.com/api/api/', true)).toBe(
+      'https://krickbuzz-live-44wt.onrender.com/api'
+    );
+    expect(normalizeApiUrl('', false)).toBe('/api');
+    expect(() => normalizeApiUrl('', true)).toThrow(/Missing VITE_API_URL/);
+
+    expect(
+      normalizeWsUrl('wss://krickbuzz-live-44wt.onrender.com/', '', true)
+    ).toBe('wss://krickbuzz-live-44wt.onrender.com');
+    expect(
+      normalizeWsUrl('', 'https://krickbuzz-live-44wt.onrender.com/api', true)
+    ).toBe('wss://krickbuzz-live-44wt.onrender.com');
+    expect(() => normalizeWsUrl('', '', true)).toThrow(/Missing VITE_WS_URL/);
   });
 });

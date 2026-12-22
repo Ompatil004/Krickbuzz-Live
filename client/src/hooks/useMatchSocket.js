@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-
-function getWsBaseUrl() {
-  if (import.meta.env.VITE_WS_URL) {
-    return import.meta.env.VITE_WS_URL.replace(/\/$/, '');
-  }
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}`;
-}
+import { getWsBaseUrl } from '../config/env';
 
 /**
  * Reusable native WebSocket hook for a live cricket match.
