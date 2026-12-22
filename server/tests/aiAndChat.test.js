@@ -426,17 +426,30 @@ describe('AI Fan Chat, Moderation & Rate Limiting', () => {
     expect(otherMatch.status).toBe(201);
   });
 
-  it('30. AI moderation failure returns 503', async () => {
+  it('30. AI moderation 429/outage falls back to local moderation (allows clean, blocks abusive/spam)', async () => {
     await ensureDemoMatch();
-    vi.spyOn(geminiService, 'generateText').mockRejectedValue(new Error('Gemini down'));
+    vi.spyOn(geminiService, 'generateText').mockRejectedValue(
+      new Error('AI circuit breaker is open')
+    );
     const fan = await signupFan('Fan One', 'f1@example.com');
 
-    const res = await request(app)
+    const cleanRes = await request(app)
       .post('/api/matches/demo/chat')
       .set('Authorization', `Bearer ${fan.token}`)
-      .send({ text: 'Hello' });
+      .send({ text: 'Great bowling by Starc!' });
+    expect(cleanRes.status).toBe(201);
 
-    expect(res.status).toBe(503);
+    const abusiveRes = await request(app)
+      .post('/api/matches/demo/chat')
+      .set('Authorization', `Bearer ${fan.token}`)
+      .send({ text: 'You are an idiot!' });
+    expect(abusiveRes.status).toBe(422);
+
+    const spamRes = await request(app)
+      .post('/api/matches/demo/chat')
+      .set('Authorization', `Bearer ${fan.token}`)
+      .send({ text: 'aaaaaaaaaaaaaaa' });
+    expect(spamRes.status).toBe(422);
   });
 
   it('31. Admin cannot send fan chat messages (403)', async () => {

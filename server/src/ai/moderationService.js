@@ -16,6 +16,42 @@ const moderationResponseSchema = z.object({
   reason: z.string().min(1),
 });
 
+const ABUSIVE_PATTERNS = [
+  /\b(fuck|shit|bitch|asshole|bastard|dick|cunt|slut|whore)\b/i,
+  /\b(kill\s+yourself|kys|die\s+in|murder)\b/i,
+  /\b(idiot|moron|stupid|dumbass|loser)\b/i,
+];
+
+const SPAM_PATTERNS = [
+  /(.)\1{9,}/, // 10+ repeated identical characters
+  /(https?:\/\/\S+.*){2,}/i, // multiple URLs
+];
+
+function normalizeForModeration(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function localFallbackModeration(text) {
+  const normalized = normalizeForModeration(text);
+
+  for (const pattern of ABUSIVE_PATTERNS) {
+    if (pattern.test(normalized)) {
+      return { allowed: false, reason: 'abusive_fallback' };
+    }
+  }
+
+  for (const pattern of SPAM_PATTERNS) {
+    if (pattern.test(normalized)) {
+      return { allowed: false, reason: 'spam_fallback' };
+    }
+  }
+
+  return { allowed: true, reason: 'safe_fallback' };
+}
+
 function parseModerationJson(raw) {
   const cleaned = raw
     .replace(/^```json\s*/i, '')
@@ -28,8 +64,8 @@ function parseModerationJson(raw) {
 }
 
 /**
- * Moderates a chat message using Gemini.
- * Fails closed (throws 503) if Gemini is unavailable or returns malformed output.
+ * Moderates a chat message using AI as primary, falling back to local
+ * normalized rule-based moderation when AI is rate-limited or unavailable.
  */
 export async function moderateChatMessage(text) {
   try {
@@ -40,8 +76,7 @@ export async function moderateChatMessage(text) {
 
     return parseModerationJson(raw);
   } catch (err) {
-    const serviceErr = new Error('Moderation service is temporarily unavailable');
-    serviceErr.statusCode = 503;
-    throw serviceErr;
+    console.warn(`[Moderation] AI unavailable (${err.message}); using local fallback`);
+    return localFallbackModeration(text);
   }
 }
