@@ -43,38 +43,52 @@ export default function HomePage() {
   const [chatMessages, setChatMessages] = useState([]);
 
   const [loading, setLoading] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
+    let retryTimer = null;
     setLoading(true);
+    setWakingUp(false);
     setError('');
 
-    Promise.all([
-      getMatchApi(MATCH_ID),
-      getMatchBallsApi(MATCH_ID, 0),
-      getLeaderboardApi(MATCH_ID),
-      getChatMessagesApi(MATCH_ID, 50),
-    ])
-      .then(([matchRes, ballsRes, lbRes, chatRes]) => {
+    async function loadInitial(attempt = 0) {
+      try {
+        const [matchRes, ballsRes, lbRes, chatRes] = await Promise.all([
+          getMatchApi(MATCH_ID),
+          getMatchBallsApi(MATCH_ID, 0),
+          getLeaderboardApi(MATCH_ID),
+          getChatMessagesApi(MATCH_ID, 50),
+        ]);
         if (!active) return;
         setMatch(matchRes.match);
         setBalls(ballsRes.balls || []);
         setLeaderboard(lbRes.leaderboard || []);
         setChatMessages(chatRes.messages || []);
-      })
-      .catch((err) => {
+        setLoading(false);
+        setWakingUp(false);
+      } catch (err) {
         if (!active) return;
+        if (attempt < 2 && (!err.response || err.response.status >= 500)) {
+          setWakingUp(true);
+          retryTimer = setTimeout(() => loadInitial(attempt + 1), 3000);
+          return;
+        }
         setError(err.response?.data?.error?.message || 'Failed to load match data.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        setLoading(false);
+        setWakingUp(false);
+      }
+    }
+
+    loadInitial();
 
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -163,15 +177,24 @@ export default function HomePage() {
   if (loading) {
     return (
       <div className="py-16 text-center text-sm text-slate-400">
-        Loading live match centre...
+        {wakingUp
+          ? 'Waking up live match server... please wait.'
+          : 'Loading live match centre...'}
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-300">
-        {error}
+      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-3">
+        <p className="text-sm text-rose-300">{error}</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition"
+        >
+          Retry
+        </button>
       </div>
     );
   }
