@@ -80,6 +80,11 @@ export async function startSimulator(
                 currentBowler: 'M. Starc',
                 target: null,
                 winner: null,
+                toss: {
+                  winner: updatedMatch.teamA?.name || 'India',
+                  decision: 'bat',
+                  completed: true,
+                },
                 inningsStats: [],
                 scoreboard: {
                   runs: 0,
