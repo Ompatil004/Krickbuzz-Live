@@ -196,10 +196,13 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       const temp = match.striker;
       match.striker = match.nonStriker;
       match.nonStriker = temp;
-      const bowlers = bowlingSquad.filter((p) => p.role === 'Bowler' || p.role === 'All-Rounder');
-      if (bowlers.length > 0) {
-        const nextBowler = bowlers[(over + 1) % bowlers.length];
-        match.currentBowler = nextBowler.name;
+      const bowlers = bowlingSquad.filter(
+        (p) => (p.role === 'Bowler' || p.role === 'All-Rounder') && p.inPlayingXI !== false
+      );
+      const eligibleBowlers = bowlers.filter((p) => p.name !== match.currentBowler);
+      const pool = eligibleBowlers.length > 0 ? eligibleBowlers : bowlers;
+      if (pool.length > 0) {
+        match.currentBowler = pool[(over + 1) % pool.length].name;
       }
     }
 

@@ -9,7 +9,12 @@ export async function ensureDemoMatch() {
   const existing = await Match.findOne({ matchId: 'demo' });
   if (existing) {
     let needsSave = false;
-    if (!existing.squads?.IND?.length || !existing.squads?.AUS?.length) {
+    if (
+      !existing.squads?.IND?.length ||
+      existing.squads.IND.length < 15 ||
+      !existing.squads?.AUS?.length ||
+      existing.squads.AUS.length < 15
+    ) {
       existing.squads = DEMO_SQUADS;
       needsSave = true;
     }
