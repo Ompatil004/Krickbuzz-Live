@@ -259,4 +259,34 @@ describe('Krikbuzz Live Frontend', () => {
     ).toBe('wss://krickbuzz-live-44wt.onrender.com');
     expect(() => normalizeWsUrl('', '', true)).toThrow(/Missing VITE_WS_URL/);
   });
+
+  it('ScorecardTab DNB excludes bench players from 15-player squad', async () => {
+    const matchWithSquads = {
+      ...mockMatch,
+      squads: {
+        IND: [
+          { name: 'R. Sharma', inPlayingXI: true },
+          { name: 'S. Gill', inPlayingXI: true },
+          { name: 'Y. Jaiswal', inPlayingXI: false },
+        ],
+        AUS: [],
+      },
+      inningsStats: [
+        {
+          inningsNumber: 1,
+          batting: [{ name: 'R. Sharma', runs: 4, balls: 1, fours: 1, sixes: 0, dismissal: 'not out' }],
+          bowling: [],
+          extras: { wides: 0, noballs: 0, byes: 0, legbyes: 0, total: 0 },
+        },
+      ],
+    };
+    vi.spyOn(api, 'getMatchApi').mockResolvedValue({ match: matchWithSquads });
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Scorecard' }));
+
+    expect(screen.getByText(/Did not bat: S\. Gill/)).toBeInTheDocument();
+    expect(screen.queryByText(/Y\. Jaiswal/)).not.toBeInTheDocument();
+  });
 });

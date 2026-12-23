@@ -6,7 +6,7 @@ const USER_KEY = 'krikbuzz_user';
 
 const api = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },

@@ -147,7 +147,10 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     if (ball.batterRuns === 6) batterRow.sixes += 1;
     if (ball.wicket) {
       batterRow.out = true;
-      batterRow.dismissal = `${ball.wicketType || 'out'} b ${ball.bowler}`;
+      batterRow.dismissal =
+        ball.wicketType === 'runout'
+          ? 'run out'
+          : `${ball.wicketType || 'out'} b ${ball.bowler}`;
       currentInnStat.fallOfWickets.push({
         wicketNumber: match.scoreboard.wickets,
         score: match.scoreboard.runs,

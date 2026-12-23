@@ -10,7 +10,7 @@ export default function ScorecardTab({ match }) {
   );
 
   const teamKey = selectedInnings === 1 ? 'IND' : 'AUS';
-  const squad = match.squads?.[teamKey] || [];
+  const squad = (match.squads?.[teamKey] || []).filter((p) => p.inPlayingXI !== false);
   const battedNames = new Set((innStat?.batting || []).map((b) => b.name));
   const didNotBat = squad.filter((p) => !battedNames.has(p.name)).map((p) => p.name);
 

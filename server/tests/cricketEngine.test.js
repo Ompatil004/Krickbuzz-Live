@@ -556,5 +556,17 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     const batterSum = inn1.batting.reduce((s, b) => s + b.runs, 0);
     expect(batterSum + inn1.extras.total).toBe(updated.scoreboard.runs);
     expect(inn1.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
+
+    // Ball 3: runout -> dismissal is 'run out' and not credited to bowler
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+      wicket: true, wicketType: 'runout', batter: striker, bowler: currentBowler,
+    }));
+    updated = await Match.findOne({ matchId: 'demo' }).lean();
+    const inn1After = updated.inningsStats.find((i) => i.inningsNumber === 1);
+    const runOutBatter = inn1After.batting.find((b) => b.name === 'S. Gill');
+    expect(runOutBatter.dismissal).toBe('run out');
+    const bowlerRow = inn1After.bowling.find((b) => b.name === 'M. Starc');
+    expect(bowlerRow.wickets).toBe(0);
   });
 });
