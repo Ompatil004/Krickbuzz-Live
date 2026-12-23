@@ -107,15 +107,35 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       throw err;
     }
 
-    const activeBowlerName = outcome.bowler || match.currentBowler || 'M. Starc';
+    let activeBowlerName = outcome.bowler || match.currentBowler || 'M. Starc';
     const existingInn = (match.inningsStats || []).find(
       (i) => i.inningsNumber === (outcome.innings ?? (match.currentInnings || 1))
     );
     const existingBowler = existingInn?.bowling?.find((b) => b.name === activeBowlerName);
     if ((existingBowler?.balls || 0) >= 24) {
-      const err = new Error(`Bowler "${activeBowlerName}" has already bowled the maximum 4 overs`);
-      err.statusCode = 400;
-      throw err;
+      if (outcome.bowler && outcome.bowler !== match.currentBowler) {
+        const err = new Error(`Bowler "${activeBowlerName}" has already bowled the maximum 4 overs`);
+        err.statusCode = 400;
+        throw err;
+      }
+      const bowlingTeamKey = match.bowlingTeam || 'AUS';
+      const squads = match.squads && match.squads.IND ? match.squads : DEMO_SQUADS;
+      const bowlingSquad = squads[bowlingTeamKey] || DEMO_SQUADS.AUS;
+      const bowlers = bowlingSquad.filter(
+        (p) => (p.role === 'Bowler' || p.role === 'All-Rounder') && p.inPlayingXI !== false
+      );
+      const eligible = bowlers.find((p) => {
+        const row = existingInn?.bowling?.find((b) => b.name === p.name);
+        return (row?.balls || 0) < 24;
+      });
+      if (eligible) {
+        activeBowlerName = eligible.name;
+        match.currentBowler = eligible.name;
+      } else {
+        const err = new Error(`Bowler "${activeBowlerName}" has already bowled the maximum 4 overs`);
+        err.statusCode = 400;
+        throw err;
+      }
     }
 
     const ball = await Ball.create({
