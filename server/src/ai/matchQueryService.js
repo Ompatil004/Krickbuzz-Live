@@ -93,6 +93,8 @@ export async function executeMatchQuery(matchId, question) {
   }
 
   const sb = match.scoreboard || { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 };
+  const cycleId = match.matchCycleId || 1;
+  const cycleFilter = { matchId, matchCycleId: cycleId };
 
   switch (parsed.intent) {
     case 'score':
@@ -121,7 +123,7 @@ export async function executeMatchQuery(matchId, question) {
 
     case 'top_scorer': {
       const [top] = await Ball.aggregate([
-        { $match: { matchId } },
+        { $match: cycleFilter },
         { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
         { $sort: { runs: -1, _id: 1 } },
         { $limit: 1 },
@@ -136,7 +138,7 @@ export async function executeMatchQuery(matchId, question) {
     case 'player_runs': {
       const regex = new RegExp(escapeRegex(parsed.player), 'i');
       const [agg] = await Ball.aggregate([
-        { $match: { matchId, batter: regex } },
+        { $match: { ...cycleFilter, batter: regex } },
         { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
       ]);
       if (!agg) return { answer: INSUFFICIENT_DATA, grounded: true };
@@ -148,7 +150,7 @@ export async function executeMatchQuery(matchId, question) {
 
     case 'bowler_wickets': {
       const regex = new RegExp(escapeRegex(parsed.player), 'i');
-      const balls = await Ball.find({ matchId, bowler: regex }).select('bowler wicket').lean();
+      const balls = await Ball.find({ ...cycleFilter, bowler: regex }).select('bowler wicket').lean();
       if (balls.length === 0) return { answer: INSUFFICIENT_DATA, grounded: true };
       const wickets = balls.filter((b) => b.wicket).length;
       return {
@@ -158,7 +160,7 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'fours': {
-      const count = await Ball.countDocuments({ matchId, batterRuns: 4 });
+      const count = await Ball.countDocuments({ ...cycleFilter, batterRuns: 4 });
       return {
         answer: `${count} four${count === 1 ? '' : 's'} ${count === 1 ? 'has' : 'have'} been scored.`,
         grounded: true,
@@ -166,7 +168,7 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'sixes': {
-      const count = await Ball.countDocuments({ matchId, batterRuns: 6 });
+      const count = await Ball.countDocuments({ ...cycleFilter, batterRuns: 6 });
       return {
         answer: `${count} six${count === 1 ? '' : 'es'} ${count === 1 ? 'has' : 'have'} been scored.`,
         grounded: true,
@@ -174,7 +176,7 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'who_batting': {
-      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('batter').lean();
+      const lastBall = await Ball.findOne(cycleFilter).sort({ seq: -1 }).select('batter').lean();
       if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
       return {
         answer: `${lastBall.batter} was the most recent batter on strike.`,
@@ -183,7 +185,7 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'who_bowling': {
-      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('bowler').lean();
+      const lastBall = await Ball.findOne(cycleFilter).sort({ seq: -1 }).select('bowler').lean();
       if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
       return {
         answer: `${lastBall.bowler} is currently bowling.`,
@@ -192,7 +194,7 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'over_runs': {
-      const balls = await Ball.find({ matchId, over: parsed.over }).select('totalRuns').lean();
+      const balls = await Ball.find({ ...cycleFilter, over: parsed.over }).select('totalRuns').lean();
       if (balls.length === 0) return { answer: INSUFFICIENT_DATA, grounded: true };
       const runs = balls.reduce((sum, b) => sum + b.totalRuns, 0);
       return {
@@ -202,10 +204,10 @@ export async function executeMatchQuery(matchId, question) {
     }
 
     case 'last_over': {
-      const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('over').lean();
+      const lastBall = await Ball.findOne(cycleFilter).sort({ seq: -1 }).select('over').lean();
       if (!lastBall) return { answer: INSUFFICIENT_DATA, grounded: true };
       const targetOver = lastBall.over > 0 ? lastBall.over - 1 : 0;
-      const balls = await Ball.find({ matchId, over: targetOver }).select('totalRuns wicket').lean();
+      const balls = await Ball.find({ ...cycleFilter, over: targetOver }).select('totalRuns wicket').lean();
       const runs = balls.reduce((sum, b) => sum + b.totalRuns, 0);
       const wickets = balls.filter((b) => b.wicket).length;
       return {

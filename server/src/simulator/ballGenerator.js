@@ -26,10 +26,10 @@ function pickRandom(arr) {
  * Generates a realistic cricket delivery outcome.
  * Returns outcome fields; seq, over, and ballInOver are assigned by scoringService.
  */
-export function generateBallOutcome({ over = 0 } = {}) {
+export function generateBallOutcome({ over = 0, batter: passedBatter, bowler: passedBowler } = {}) {
   const roll = Math.random() * 100;
-  const batter = BATTERS[over % BATTERS.length];
-  const bowler = BOWLERS[over % BOWLERS.length];
+  const batter = passedBatter || BATTERS[over % BATTERS.length];
+  const bowler = passedBowler || BOWLERS[over % BOWLERS.length];
 
   // Dot ball (32%)
   if (roll < 32) {

@@ -87,6 +87,8 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       innings: match.currentInnings || 1,
       over,
       ballInOver,
+      striker: match.striker,
+      currentBowler: match.currentBowler,
     });
 
     const ball = await Ball.create({
@@ -220,6 +222,14 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       const prevBowling = match.bowlingTeam || match.teamB.shortName;
       match.battingTeam = prevBowling;
       match.bowlingTeam = prevBatting;
+      const nextBatSquad = squads[match.battingTeam] || DEMO_SQUADS.AUS;
+      const nextBowlSquad = squads[match.bowlingTeam] || DEMO_SQUADS.IND;
+      match.striker = nextBatSquad[0].name;
+      match.nonStriker = nextBatSquad[1].name;
+      const nextBowlers = nextBowlSquad.filter(
+        (p) => p.role === 'Bowler' || p.role === 'All-Rounder'
+      );
+      match.currentBowler = (nextBowlers[0] || nextBowlSquad[9]).name;
       match.scoreboard = {
         runs: 0,
         wickets: 0,

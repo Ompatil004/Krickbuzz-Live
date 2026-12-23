@@ -8,6 +8,12 @@ import { DEMO_SQUADS } from '../simulator/squads.js';
 export async function ensureDemoMatch() {
   const existing = await Match.findOne({ matchId: 'demo' });
   if (existing) {
+    let needsSave = false;
+    if (!existing.squads?.IND?.length || !existing.squads?.AUS?.length) {
+      existing.squads = DEMO_SQUADS;
+      needsSave = true;
+    }
+
     if (existing.status === 'completed' || (existing.scoreboard?.wickets || 0) >= 10) {
       if ((existing.currentInnings || 1) === 1) {
         existing.firstInningsScore = {
@@ -19,6 +25,9 @@ export async function ensureDemoMatch() {
         existing.currentInnings = 2;
         existing.battingTeam = existing.teamB?.shortName || 'AUS';
         existing.bowlingTeam = existing.teamA?.shortName || 'IND';
+        existing.striker = DEMO_SQUADS.AUS[0].name;
+        existing.nonStriker = DEMO_SQUADS.AUS[1].name;
+        existing.currentBowler = DEMO_SQUADS.IND[9].name; // J. Bumrah
         existing.winner = null;
         existing.status = 'live';
         existing.simulatorEnabled = true;
@@ -41,8 +50,13 @@ export async function ensureDemoMatch() {
       existing.currentInnings = 1;
       existing.battingTeam = existing.teamA?.shortName || 'IND';
       existing.bowlingTeam = existing.teamB?.shortName || 'AUS';
+      existing.striker = DEMO_SQUADS.IND[0].name;
+      existing.nonStriker = DEMO_SQUADS.IND[1].name;
+      existing.currentBowler = DEMO_SQUADS.AUS[8].name; // M. Starc
       existing.target = null;
       existing.winner = null;
+      existing.inningsStats = [];
+      existing.matchCycleId = (existing.matchCycleId || 1) + 1;
       existing.scoreboard = {
         runs: 0,
         wickets: 0,
@@ -53,6 +67,10 @@ export async function ensureDemoMatch() {
       await existing.save();
       console.log('[MatchInit] Demo match was completed; reset scoreboard for live demo');
       return existing;
+    }
+
+    if (needsSave) {
+      await existing.save();
     }
     console.log(
       `[MatchInit] Demo match found (${existing.scoreboard.runs}/${existing.scoreboard.wickets} in ${existing.scoreboard.overs} ov)`

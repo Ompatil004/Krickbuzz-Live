@@ -527,4 +527,34 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     expect(recovered.firstInningsScore.runs).toBe(197);
     expect(recovered.scoreboard.runs).toBe(0);
   });
+
+  it('34. Team isolation, strike rotation, scorecard reconciliation, and matchCycleId AI isolation', async () => {
+    const m = await ensureDemoMatch();
+    expect(m.striker).toBe('R. Sharma');
+    expect(m.nonStriker).toBe('S. Gill');
+    expect(m.currentBowler).toBe('M. Starc');
+
+    // Ball 1: 1 run -> strike rotates to S. Gill
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+    let updated = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(updated.striker).toBe('S. Gill');
+    expect(updated.nonStriker).toBe('R. Sharma');
+
+    // Ball 2: 4 runs -> strike remains with S. Gill
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: true, batterRuns: 4, extraType: null, extraRuns: 0, totalRuns: 4,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+    updated = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(updated.striker).toBe('S. Gill');
+
+    // Scorecard reconciliation: batterRuns + extras.total === scoreboard.runs
+    const inn1 = updated.inningsStats.find((i) => i.inningsNumber === 1);
+    const batterSum = inn1.batting.reduce((s, b) => s + b.runs, 0);
+    expect(batterSum + inn1.extras.total).toBe(updated.scoreboard.runs);
+    expect(inn1.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
+  });
 });

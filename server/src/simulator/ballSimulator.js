@@ -10,8 +10,10 @@ const activeSimulators = new Map();
  * Generates, persists, scores, and optionally broadcasts one simulated delivery.
  */
 export async function simulateSingleBall(matchId, onBallGenerated) {
-  const { ball, match } = await persistAndScoreBall(matchId, ({ over }) =>
-    generateBallOutcome({ over })
+  const { ball, match } = await persistAndScoreBall(
+    matchId,
+    ({ over, striker, currentBowler }) =>
+      generateBallOutcome({ over, batter: striker, bowler: currentBowler })
   );
 
   if (onBallGenerated) {
@@ -73,6 +75,9 @@ export async function startSimulator(
                 currentInnings: 1,
                 battingTeam: updatedMatch.teamA?.shortName || 'IND',
                 bowlingTeam: updatedMatch.teamB?.shortName || 'AUS',
+                striker: 'R. Sharma',
+                nonStriker: 'S. Gill',
+                currentBowler: 'M. Starc',
                 target: null,
                 winner: null,
                 inningsStats: [],
