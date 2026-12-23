@@ -9,6 +9,15 @@ export async function ensureDemoMatch() {
   const existing = await Match.findOne({ matchId: 'demo' });
   if (existing) {
     let needsSave = false;
+    if (!existing.toss?.completed) {
+      existing.toss = {
+        winner: existing.battingTeam === 'AUS' ? 'Australia' : 'India',
+        decision: 'bat',
+        completed: true,
+      };
+      needsSave = true;
+    }
+
     if (
       !existing.squads?.IND?.length ||
       existing.squads.IND.length < 15 ||
