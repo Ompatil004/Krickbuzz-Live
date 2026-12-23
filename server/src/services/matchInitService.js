@@ -13,10 +13,50 @@ export async function ensureDemoMatch() {
       !existing.squads?.IND?.length ||
       existing.squads.IND.length < 15 ||
       !existing.squads?.AUS?.length ||
-      existing.squads.AUS.length < 15
+      existing.squads.AUS.length < 15 ||
+      !existing.squads.IND[0]?.id
     ) {
       existing.squads = DEMO_SQUADS;
       needsSave = true;
+    }
+
+    // Detect legacy contaminated inningsStats (e.g. >2 not-out batters or wrong-team batter)
+    const activeInnStat = (existing.inningsStats || []).find(
+      (i) => i.inningsNumber === (existing.currentInnings || 1)
+    );
+    const notOutCount = activeInnStat
+      ? (activeInnStat.batting || []).filter((b) => !b.out).length
+      : 0;
+    const validTeamNames = new Set(
+      (DEMO_SQUADS[existing.battingTeam || 'IND'] || []).map((p) => p.name)
+    );
+    const hasWrongTeamBatter = activeInnStat
+      ? (activeInnStat.batting || []).some((b) => !validTeamNames.has(b.name))
+      : false;
+
+    if (notOutCount > 2 || hasWrongTeamBatter) {
+      existing.status = 'live';
+      existing.simulatorEnabled = true;
+      existing.currentInnings = 1;
+      existing.battingTeam = existing.teamA?.shortName || 'IND';
+      existing.bowlingTeam = existing.teamB?.shortName || 'AUS';
+      existing.striker = DEMO_SQUADS.IND[0].name;
+      existing.nonStriker = DEMO_SQUADS.IND[1].name;
+      existing.currentBowler = DEMO_SQUADS.AUS[8].name;
+      existing.target = null;
+      existing.winner = null;
+      existing.inningsStats = [];
+      existing.matchCycleId = (existing.matchCycleId || 1) + 1;
+      existing.scoreboard = {
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        overs: '0.0',
+        runRate: 0,
+      };
+      await existing.save();
+      console.log('[MatchInit] Reset contaminated legacy demo match to clean T20 cycle');
+      return existing;
     }
 
     if (existing.status === 'completed' || (existing.scoreboard?.wickets || 0) >= 10) {

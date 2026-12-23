@@ -91,6 +91,17 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       currentBowler: match.currentBowler,
     });
 
+    const activeBowlerName = outcome.bowler || match.currentBowler || 'M. Starc';
+    const existingInn = (match.inningsStats || []).find(
+      (i) => i.inningsNumber === (outcome.innings ?? (match.currentInnings || 1))
+    );
+    const existingBowler = existingInn?.bowling?.find((b) => b.name === activeBowlerName);
+    if ((existingBowler?.balls || 0) >= 24) {
+      const err = new Error(`Bowler "${activeBowlerName}" has already bowled the maximum 4 overs`);
+      err.statusCode = 400;
+      throw err;
+    }
+
     const ball = await Ball.create({
       matchId,
       matchCycleId: match.matchCycleId || 1,
@@ -169,7 +180,15 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     // Update bowler stats
     let bowlerRow = currentInnStat.bowling.find((b) => b.name === ball.bowler);
     if (!bowlerRow) {
-      bowlerRow = { name: ball.bowler, balls: 0, overs: '0.0', maidens: 0, runs: 0, wickets: 0 };
+      bowlerRow = {
+        name: ball.bowler,
+        balls: 0,
+        overs: '0.0',
+        maidens: 0,
+        runs: 0,
+        wickets: 0,
+        currentOverRuns: 0,
+      };
       currentInnStat.bowling.push(bowlerRow);
     }
     if (ball.legalDelivery) {
@@ -178,9 +197,16 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     }
     if (ball.extraType !== 'bye' && ball.extraType !== 'legbye') {
       bowlerRow.runs += ball.totalRuns;
+      bowlerRow.currentOverRuns = (bowlerRow.currentOverRuns || 0) + ball.totalRuns;
     }
     if (ball.wicket && ball.wicketType !== 'runout') {
       bowlerRow.wickets += 1;
+    }
+    if (ball.legalDelivery && ball.ballInOver === 6) {
+      if ((bowlerRow.currentOverRuns || 0) === 0) {
+        bowlerRow.maidens += 1;
+      }
+      bowlerRow.currentOverRuns = 0;
     }
 
     match.inningsStats = inningsList;
@@ -202,8 +228,12 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       const bowlers = bowlingSquad.filter(
         (p) => (p.role === 'Bowler' || p.role === 'All-Rounder') && p.inPlayingXI !== false
       );
-      const eligibleBowlers = bowlers.filter((p) => p.name !== match.currentBowler);
-      const pool = eligibleBowlers.length > 0 ? eligibleBowlers : bowlers;
+      const underLimit = bowlers.filter((p) => {
+        const row = currentInnStat.bowling.find((b) => b.name === p.name);
+        return (row?.balls || 0) < 24;
+      });
+      const eligibleBowlers = underLimit.filter((p) => p.name !== match.currentBowler);
+      const pool = eligibleBowlers.length > 0 ? eligibleBowlers : underLimit;
       if (pool.length > 0) {
         match.currentBowler = pool[(over + 1) % pool.length].name;
       }

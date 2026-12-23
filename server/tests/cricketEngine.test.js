@@ -569,4 +569,123 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     const bowlerRow = inn1After.bowling.find((b) => b.name === 'M. Starc');
     expect(bowlerRow.wickets).toBe(0);
   });
+
+  it('35. Full 20-over 2-innings T20 simulation reconciles both innings, squads, and winner', async () => {
+    const m = await ensureDemoMatch();
+    expect(new Set(m.squads.IND.map((p) => p.id)).size).toBe(15);
+    expect(new Set(m.squads.AUS.map((p) => p.id)).size).toBe(15);
+
+    const indNames = new Set(m.squads.IND.filter((p) => p.inPlayingXI).map((p) => p.name));
+    const ausNames = new Set(m.squads.AUS.filter((p) => p.inPlayingXI).map((p) => p.name));
+
+    // Simulate Innings 1 (20 overs = 120 legal balls)
+    for (let i = 0; i < 120; i++) {
+      await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+        legalDelivery: true, batterRuns: i % 4 === 0 ? 4 : 1, extraType: null, extraRuns: 0,
+        totalRuns: i % 4 === 0 ? 4 : 1, wicket: false, wicketType: null,
+        batter: striker, bowler: currentBowler,
+      }));
+    }
+
+    // Mid-match restart check: ensureDemoMatch preserves Innings 2 state
+    const mid = await ensureDemoMatch();
+    expect(mid.currentInnings).toBe(2);
+    expect(mid.battingTeam).toBe('AUS');
+    expect(mid.target).toBe(mid.firstInningsScore.runs + 1);
+
+    // Simulate Innings 2 (chase or 20 overs)
+    for (let i = 0; i < 120; i++) {
+      const cur = await Match.findOne({ matchId: 'demo' }).lean();
+      if (cur.status === 'completed') break;
+      await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+        legalDelivery: true, batterRuns: 2, extraType: null, extraRuns: 0,
+        totalRuns: 2, wicket: false, wicketType: null,
+        batter: striker, bowler: currentBowler,
+      }));
+    }
+
+    const finalMatch = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(finalMatch.status).toBe('completed');
+    expect(finalMatch.winner).toBeTruthy();
+
+    const inn1 = finalMatch.inningsStats.find((i) => i.inningsNumber === 1);
+    const inn2 = finalMatch.inningsStats.find((i) => i.inningsNumber === 2);
+    expect(inn1.batting.every((b) => indNames.has(b.name))).toBe(true);
+    expect(inn1.bowling.every((b) => ausNames.has(b.name))).toBe(true);
+    expect(inn2.batting.every((b) => ausNames.has(b.name))).toBe(true);
+    expect(inn2.bowling.every((b) => indNames.has(b.name))).toBe(true);
+    expect(inn1.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
+    expect(inn2.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
+  });
+
+  it('36. Adversarial rules: maiden over, wides/noballs/byes/legbyes, all dismissal types, no consecutive overs', async () => {
+    await ensureDemoMatch();
+
+    // Over 0: 6 dot balls -> maiden over for M. Starc
+    for (let i = 0; i < 6; i++) {
+      await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+      }));
+    }
+
+    let m = await Match.findOne({ matchId: 'demo' }).lean();
+    let inn1 = m.inningsStats.find((i) => i.inningsNumber === 1);
+    const starc = inn1.bowling.find((b) => b.name === 'M. Starc');
+    expect(starc.maidens).toBe(1);
+    expect(m.currentBowler).not.toBe('M. Starc'); // no consecutive overs
+
+    // Over 1: wide + noball + bye + legbye + 4 legal dots
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: false, batterRuns: 0, extraType: 'wide', extraRuns: 1, totalRuns: 1,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: false, batterRuns: 0, extraType: 'noball', extraRuns: 1, totalRuns: 1,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: true, batterRuns: 0, extraType: 'bye', extraRuns: 1, totalRuns: 1,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+    await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+      legalDelivery: true, batterRuns: 0, extraType: 'legbye', extraRuns: 1, totalRuns: 1,
+      wicket: false, wicketType: null, batter: striker, bowler: currentBowler,
+    }));
+
+    // 4 legal dismissals in Over 1: bowled, caught, lbw, runout
+    const secondBowler = m.currentBowler;
+    for (const wType of ['bowled', 'caught', 'lbw', 'runout']) {
+      await persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: true, wicketType: wType, batter: striker, bowler: currentBowler,
+      }));
+    }
+
+    m = await Match.findOne({ matchId: 'demo' }).lean();
+    inn1 = m.inningsStats.find((i) => i.inningsNumber === 1);
+    expect(m.scoreboard.overs).toBe('2.0');
+    expect(m.scoreboard.runs).toBe(4);
+    expect(m.scoreboard.wickets).toBe(4);
+    expect(inn1.extras).toEqual({ wides: 1, noballs: 1, byes: 1, legbyes: 1, total: 4 });
+    const b2 = inn1.bowling.find((b) => b.name === secondBowler);
+    expect(b2.wickets).toBe(3); // bowled, caught, lbw credited; runout NOT credited
+  });
+
+  it('37. Enforces maximum 4 overs (24 legal balls) per bowler in T20', async () => {
+    await ensureDemoMatch();
+    for (let i = 0; i < 24; i++) {
+      await persistAndScoreBall('demo', ({ striker }) => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: false, wicketType: null, batter: striker, bowler: 'M. Starc',
+      }));
+    }
+
+    await expect(
+      persistAndScoreBall('demo', ({ striker }) => ({
+        legalDelivery: true, batterRuns: 0, extraType: null, extraRuns: 0, totalRuns: 0,
+        wicket: false, wicketType: null, batter: striker, bowler: 'M. Starc',
+      }))
+    ).rejects.toThrow(/maximum 4 overs/i);
+  });
 });
