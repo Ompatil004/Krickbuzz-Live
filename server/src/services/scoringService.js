@@ -73,6 +73,12 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       throw err;
     }
 
+    if (match.toss && match.toss.completed === false) {
+      const err = new Error(`Toss must be completed before play begins for "${matchId}"`);
+      err.statusCode = 400;
+      throw err;
+    }
+
     const lastBall = await Ball.findOne({ matchId })
       .sort({ seq: -1 })
       .select('seq')
@@ -90,6 +96,16 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       striker: match.striker,
       currentBowler: match.currentBowler,
     });
+
+    if (
+      outcome.extraType === 'noball' &&
+      outcome.wicket &&
+      ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'].includes(outcome.wicketType)
+    ) {
+      const err = new Error(`Batter cannot be dismissed "${outcome.wicketType}" off a no-ball`);
+      err.statusCode = 400;
+      throw err;
+    }
 
     const activeBowlerName = outcome.bowler || match.currentBowler || 'M. Starc';
     const existingInn = (match.inningsStats || []).find(

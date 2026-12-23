@@ -71,6 +71,11 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           <h1 className="mt-1.5 text-base sm:text-lg font-semibold text-slate-100">
             {match.title}
           </h1>
+          {match.toss?.completed && (
+            <p className="mt-0.5 text-xs text-slate-400">
+              Toss: {match.toss.winner} won the toss and elected to {match.toss.decision}.
+            </p>
+          )}
         </div>
 
         <div

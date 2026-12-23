@@ -93,6 +93,7 @@ export default function HomePage() {
   }, [isAuthenticated]);
 
   const handleBall = useCallback((msg) => {
+    if (msg.matchId && msg.matchId !== MATCH_ID) return;
     const incoming = {
       matchId: msg.matchId,
       seq: msg.seq,
@@ -127,6 +128,7 @@ export default function HomePage() {
   }, []);
 
   const handleCommentary = useCallback((msg) => {
+    if (msg.matchId && msg.matchId !== MATCH_ID) return;
     setBalls((prev) =>
       prev.map((b) =>
         b.seq === msg.seq

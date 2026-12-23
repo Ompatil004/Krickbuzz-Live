@@ -140,7 +140,12 @@ export async function ensureDemoMatch() {
       runRate: 0,
     },
     simulatorEnabled: true,
-    matchCycleId: 1,
+    matchCycleId: Date.now(),
+    toss: {
+      winner: 'India',
+      decision: 'bat',
+      completed: true,
+    },
     striker: DEMO_SQUADS.IND[0].name,
     nonStriker: DEMO_SQUADS.IND[1].name,
     currentBowler: DEMO_SQUADS.AUS[8].name,

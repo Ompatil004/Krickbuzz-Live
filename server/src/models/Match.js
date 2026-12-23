@@ -85,6 +85,11 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    toss: {
+      winner: { type: String, default: null },
+      decision: { type: String, enum: [null, 'bat', 'bowl'], default: null },
+      completed: { type: Boolean, default: false },
+    },
     striker: { type: String, default: 'R. Sharma' },
     nonStriker: { type: String, default: 'S. Gill' },
     currentBowler: { type: String, default: 'M. Starc' },

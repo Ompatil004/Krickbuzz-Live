@@ -40,7 +40,9 @@ export async function getMatchBalls(req, res, next) {
       });
     }
 
-    const match = await Match.findOne({ matchId: req.params.id }).select('matchId').lean();
+    const match = await Match.findOne({ matchId: req.params.id })
+      .select('matchId matchCycleId')
+      .lean();
     if (!match) {
       return res.status(404).json({
         error: { message: `Match "${req.params.id}" not found`, status: 404 },
@@ -49,6 +51,7 @@ export async function getMatchBalls(req, res, next) {
 
     const balls = await Ball.find({
       matchId: req.params.id,
+      matchCycleId: match.matchCycleId || 1,
       seq: { $gt: since },
     })
       .sort({ seq: 1 })

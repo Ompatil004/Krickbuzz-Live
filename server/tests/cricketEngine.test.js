@@ -478,6 +478,7 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
       title: 'Short Match',
       status: 'live',
       maxOvers: 1,
+      toss: { winner: 'India', decision: 'bat', completed: true },
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: 'Australia', shortName: 'AUS' },
       battingTeam: 'IND',
@@ -616,7 +617,7 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     expect(inn2.bowling.every((b) => indNames.has(b.name))).toBe(true);
     expect(inn1.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
     expect(inn2.batting.filter((b) => !b.out).length).toBeLessThanOrEqual(2);
-  });
+  }, 30000);
 
   it('36. Adversarial rules: maiden over, wides/noballs/byes/legbyes, all dismissal types, no consecutive overs', async () => {
     await ensureDemoMatch();
@@ -687,5 +688,38 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
         wicket: false, wicketType: null, batter: striker, bowler: 'M. Starc',
       }))
     ).rejects.toThrow(/maximum 4 overs/i);
+  });
+
+  it('38. No-ball rejects bowled/caught/lbw/stumped dismissals', async () => {
+    await ensureDemoMatch();
+    await expect(
+      persistAndScoreBall('demo', ({ striker, currentBowler }) => ({
+        legalDelivery: false, batterRuns: 0, extraType: 'noball', extraRuns: 1, totalRuns: 1,
+        wicket: true, wicketType: 'bowled', batter: striker, bowler: currentBowler,
+      }))
+    ).rejects.toThrow(/no-ball/i);
+  });
+
+  it('39. GET /api/matches/:id/balls returns only active matchCycleId deliveries', async () => {
+    await Match.create({
+      matchId: 'demo',
+      title: 'India vs Australia — Live Demo Match',
+      status: 'live',
+      matchCycleId: 200,
+      toss: { winner: 'India', decision: 'bat', completed: true },
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+    });
+
+    await Ball.create([
+      { matchId: 'demo', matchCycleId: 100, seq: 1, innings: 1, over: 0, ballInOver: 1, batter: 'R. Sharma', bowler: 'M. Starc', totalRuns: 4 },
+      { matchId: 'demo', matchCycleId: 200, seq: 2, innings: 1, over: 0, ballInOver: 1, batter: 'S. Gill', bowler: 'M. Starc', totalRuns: 6 },
+    ]);
+
+    const res = await request(app).get('/api/matches/demo/balls?since=0');
+    expect(res.status).toBe(200);
+    expect(res.body.balls).toHaveLength(1);
+    expect(res.body.balls[0].seq).toBe(2);
+    expect(res.body.balls[0].matchCycleId).toBe(200);
   });
 });

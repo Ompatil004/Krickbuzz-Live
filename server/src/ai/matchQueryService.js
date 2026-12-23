@@ -93,8 +93,12 @@ export async function executeMatchQuery(matchId, question) {
   }
 
   const sb = match.scoreboard || { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 };
+  const currentInnings = match.currentInnings || 1;
   const cycleId = match.matchCycleId || 1;
-  const cycleFilter = { matchId, matchCycleId: cycleId };
+  const cycleFilter = { matchId, matchCycleId: cycleId, innings: currentInnings };
+  const currentInnStat = (match.inningsStats || []).find(
+    (i) => i.inningsNumber === currentInnings
+  );
 
   switch (parsed.intent) {
     case 'score':
@@ -122,6 +126,15 @@ export async function executeMatchQuery(matchId, question) {
       };
 
     case 'top_scorer': {
+      const batting = currentInnStat?.batting || [];
+      if (batting.length > 0) {
+        const sorted = [...batting].sort((a, b) => b.runs - a.runs);
+        const top = sorted[0];
+        return {
+          answer: `${top.name} is the top scorer with ${top.runs} runs (Innings ${currentInnings}).`,
+          grounded: true,
+        };
+      }
       const [top] = await Ball.aggregate([
         { $match: cycleFilter },
         { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
@@ -130,13 +143,21 @@ export async function executeMatchQuery(matchId, question) {
       ]);
       if (!top) return { answer: INSUFFICIENT_DATA, grounded: true };
       return {
-        answer: `${top._id} is the top scorer with ${top.runs} runs.`,
+        answer: `${top._id} is the top scorer with ${top.runs} runs (Innings ${currentInnings}).`,
         grounded: true,
       };
     }
 
     case 'player_runs': {
       const regex = new RegExp(escapeRegex(parsed.player), 'i');
+      const batting = currentInnStat?.batting || [];
+      const found = batting.find((b) => regex.test(b.name));
+      if (found) {
+        return {
+          answer: `${found.name} has scored ${found.runs} runs.`,
+          grounded: true,
+        };
+      }
       const [agg] = await Ball.aggregate([
         { $match: { ...cycleFilter, batter: regex } },
         { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
