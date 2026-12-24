@@ -257,7 +257,7 @@ export async function executeMatchQuery(matchId, question) {
 
       // Check if the question is cricket/match-related; if so, answer using grounded live match context + AI
       const isMatchRelated =
-        /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|who|how|what|when|is)\b/.test(
+        /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|rohit|virat|kohli|sharma|gill|starc|bumrah|cummins|pandya|rahul|yadav|jadeja|siraj|head|marsh|smith|maxwell|stoinis|zampa|hazlewood)\b/.test(
           qLower
         );
       if (!isMatchRelated) {
