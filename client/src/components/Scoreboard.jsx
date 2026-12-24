@@ -36,10 +36,15 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
   const teamBName = match.teamB?.name || 'Australia';
   const teamBShort = match.teamB?.shortName || 'AUS';
 
+  const battingUpper = (match.battingTeam || '').toUpperCase();
   const isTeamABatting =
-    currentInnings === 1 &&
-    (match.battingTeam === teamAShort || match.battingTeam === teamAName || !match.battingTeam);
-  const isTeamBBatting = currentInnings === 2;
+    battingUpper === teamAShort.toUpperCase() ||
+    battingUpper === teamAName.toUpperCase() ||
+    (!battingUpper && currentInnings === 1);
+  const isTeamBBatting =
+    battingUpper === teamBShort.toUpperCase() ||
+    battingUpper === teamBName.toUpperCase() ||
+    (!battingUpper && currentInnings === 2);
 
   const firstInnings = match.firstInningsScore;
   const maxBalls = (match.maxOvers || 20) * 6;
