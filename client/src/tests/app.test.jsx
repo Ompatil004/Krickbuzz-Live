@@ -284,7 +284,7 @@ describe('Krikbuzz Live Frontend', () => {
 
     renderApp();
     await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Scorecard' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scorecard' }));
 
     expect(screen.getByText(/Did not bat: S\. Gill/)).toBeInTheDocument();
     expect(screen.queryByText(/Y\. Jaiswal/)).not.toBeInTheDocument();

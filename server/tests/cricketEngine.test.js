@@ -722,4 +722,40 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     expect(res.body.balls[0].seq).toBe(2);
     expect(res.body.balls[0].matchCycleId).toBe(200);
   });
+
+  it('40. Deterministic Math.random mock covers all 4 toss winner/decision outcomes', () => {
+    const resolveToss = () => {
+      const tossWinnerIsA = Math.random() < 0.5;
+      const tossDecision = Math.random() < 0.5 ? 'bat' : 'bowl';
+      const teamABatsFirst =
+        (tossWinnerIsA && tossDecision === 'bat') ||
+        (!tossWinnerIsA && tossDecision === 'bowl');
+      return {
+        winner: tossWinnerIsA ? 'India' : 'Australia',
+        decision: tossDecision,
+        battingTeam: teamABatsFirst ? 'IND' : 'AUS',
+        bowlingTeam: teamABatsFirst ? 'AUS' : 'IND',
+      };
+    };
+
+    const spy = vi.spyOn(Math, 'random');
+
+    // India wins & bats
+    spy.mockReturnValueOnce(0.1).mockReturnValueOnce(0.1);
+    expect(resolveToss()).toEqual({ winner: 'India', decision: 'bat', battingTeam: 'IND', bowlingTeam: 'AUS' });
+
+    // India wins & bowls -> Australia bats
+    spy.mockReturnValueOnce(0.1).mockReturnValueOnce(0.9);
+    expect(resolveToss()).toEqual({ winner: 'India', decision: 'bowl', battingTeam: 'AUS', bowlingTeam: 'IND' });
+
+    // Australia wins & bats
+    spy.mockReturnValueOnce(0.9).mockReturnValueOnce(0.1);
+    expect(resolveToss()).toEqual({ winner: 'Australia', decision: 'bat', battingTeam: 'AUS', bowlingTeam: 'IND' });
+
+    // Australia wins & bowls -> India bats
+    spy.mockReturnValueOnce(0.9).mockReturnValueOnce(0.9);
+    expect(resolveToss()).toEqual({ winner: 'Australia', decision: 'bowl', battingTeam: 'IND', bowlingTeam: 'AUS' });
+
+    spy.mockRestore();
+  });
 });

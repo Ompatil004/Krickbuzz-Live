@@ -123,6 +123,8 @@ export default function FanChat({
           <form onSubmit={handleSubmit} className="space-y-2">
             <div className="flex gap-2">
               <input
+                id="fan-chat-message"
+                name="message"
                 type="text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}

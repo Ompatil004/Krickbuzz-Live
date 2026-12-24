@@ -144,7 +144,7 @@ export async function scoreCompletedOver(matchId, innings, over) {
           points,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (updated) {

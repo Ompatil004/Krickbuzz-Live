@@ -79,7 +79,7 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
         commentaryStatus: { $in: ['pending', 'failed'] },
       },
       { $set: { commentaryStatus: 'processing' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!claimed) {

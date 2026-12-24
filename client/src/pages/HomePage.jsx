@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
   getMatchApi,
@@ -47,6 +47,7 @@ export default function HomePage() {
   const [wakingUp, setWakingUp] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const tabRefs = useRef({});
 
   useEffect(() => {
     let active = true;
@@ -213,23 +214,61 @@ export default function HomePage() {
       {/* Sticky Navigation Tabs */}
       <nav
         aria-label="Match Sections"
+        role="tablist"
         className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800 sticky top-14 z-10 bg-slate-950/95 backdrop-blur pt-1"
       >
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`shrink-0 px-3.5 py-2 rounded-t-lg text-xs sm:text-sm font-semibold border-b-2 transition ${
-              activeTab === tab.id
-                ? 'border-blue-500 text-blue-400 bg-slate-900/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {TABS.map((tab, index) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`tab-${tab.id}`}
+              ref={(el) => {
+                if (el) tabRefs.current[tab.id] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls={`tabpanel-${tab.id}`}
+              tabIndex={isSelected ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => {
+                let nextIndex = null;
+                if (e.key === 'ArrowRight') {
+                  nextIndex = (index + 1) % TABS.length;
+                } else if (e.key === 'ArrowLeft') {
+                  nextIndex = (index - 1 + TABS.length) % TABS.length;
+                } else if (e.key === 'Home') {
+                  nextIndex = 0;
+                } else if (e.key === 'End') {
+                  nextIndex = TABS.length - 1;
+                }
+                if (nextIndex !== null) {
+                  e.preventDefault();
+                  const nextTab = TABS[nextIndex];
+                  setActiveTab(nextTab.id);
+                  tabRefs.current[nextTab.id]?.focus();
+                }
+              }}
+              className={`shrink-0 px-3.5 py-2 rounded-t-lg text-xs sm:text-sm font-semibold border-b-2 transition focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+                isSelected
+                  ? 'border-blue-500 text-blue-400 bg-slate-900/60'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </nav>
+
+      <div
+        role="tabpanel"
+        id={`tabpanel-${activeTab}`}
+        aria-labelledby={`tab-${activeTab}`}
+        tabIndex={0}
+        className="focus:outline-none"
+      >
 
       {activeTab === 'live' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -293,6 +332,7 @@ export default function HomePage() {
         />
       )}
       {activeTab === 'ask' && <AskMatch matchId={MATCH_ID} />}
+      </div>
     </div>
   );
 }

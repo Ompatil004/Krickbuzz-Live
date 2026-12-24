@@ -68,6 +68,8 @@ export default function AskMatch({ matchId = 'demo' }) {
 
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
         <input
+          id="ask-match-question"
+          name="question"
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
