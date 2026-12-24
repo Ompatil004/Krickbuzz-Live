@@ -1,4 +1,5 @@
 import { Wifi, WifiOff, RefreshCw } from 'lucide-react';
+import WinProbabilityBar from './WinProbabilityBar';
 
 function getBallPillStyle(ball) {
   if (ball.wicket) return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
@@ -219,6 +220,8 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           </div>
         </div>
       )}
+
+      <WinProbabilityBar match={match} />
     </section>
   );
 }
