@@ -27,9 +27,21 @@ export function calculateWinProbability(match) {
   const legalBalls = sb.legalBalls || 0;
   const maxBalls = (match.maxOvers || 20) * 6;
   const currentInnings = match.currentInnings || 1;
-  const battingIsA =
-    match.battingTeam === teamAShort ||
-    match.battingTeam === (match.teamA?.name || 'India');
+  const battingUpper = (match.battingTeam || '').toUpperCase();
+  const teamAUpper = teamAShort.toUpperCase();
+  const teamBUpper = teamBShort.toUpperCase();
+  const firstInnTeam = (match.firstInningsScore?.battingTeam || '').toUpperCase();
+
+  let battingIsA =
+    battingUpper === teamAUpper ||
+    battingUpper === (match.teamA?.name || 'India').toUpperCase();
+
+  if (currentInnings === 2 && !battingUpper && firstInnTeam) {
+    battingIsA = firstInnTeam !== teamAUpper;
+  }
+  if (currentInnings === 2 && battingUpper === teamBUpper) {
+    battingIsA = false;
+  }
 
   let battingProb = 50;
 
