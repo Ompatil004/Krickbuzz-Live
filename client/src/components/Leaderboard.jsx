@@ -1,7 +1,9 @@
-import { Trophy } from 'lucide-react';
+import { Trophy, Crown } from 'lucide-react';
 import { getUserAvatar } from '../utils/avatars';
+import { useAuth } from '../context/AuthContext';
 
 export default function Leaderboard({ entries = [], loading, error }) {
+  const { user } = useAuth();
   return (
     <section
       aria-label="Live Leaderboard"

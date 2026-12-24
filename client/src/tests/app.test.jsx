@@ -186,9 +186,9 @@ describe('Krikbuzz Live Frontend', () => {
 
     await waitFor(() => expect(screen.getAllByText('Om Patil').length).toBeGreaterThan(0));
 
-    fireEvent.click(screen.getByRole('button', { name: /Lock Prediction for Over 1/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Lock Prediction for Over 2/i }));
     await waitFor(() =>
-      expect(screen.getByText(/Locked for Over 1/i)).toBeInTheDocument()
+      expect(screen.getByText(/Locked for Over 2/i)).toBeInTheDocument()
     );
   });
 

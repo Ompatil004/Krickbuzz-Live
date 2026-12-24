@@ -25,6 +25,7 @@ export default function PredictionPanel({
     (b) => b.innings === innings && b.over === candidateOver
   );
   const targetOver = candidateStarted ? candidateOver + 1 : candidateOver;
+  const displayOver = targetOver + 1;
 
   const existingPrediction = myPredictions.find(
     (p) => p.innings === innings && p.over === targetOver
@@ -65,17 +66,20 @@ export default function PredictionPanel({
   return (
     <section
       aria-label="Over Predictions"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="kb-card rounded-2xl p-4 sm:p-5"
     >
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
         <div className="flex items-center gap-2">
-          <Target className="w-4 h-4 text-emerald-400" />
-          <h2 className="text-base font-semibold text-slate-100">
-            Predict Over {targetOver}
+          <Target className="w-4 h-4 text-[#00E58F]" />
+          <h2 className="text-base font-bold text-white">
+            Predict &amp; Win
           </h2>
+          <span className="px-2.5 py-0.5 rounded-full bg-[#00E58F]/15 border border-[#00E58F]/40 text-[#00E58F] text-xs font-extrabold tracking-wide">
+            OVER {String(displayOver).padStart(2, '0')}
+          </span>
         </div>
-        <span className="text-xs text-slate-400">
-          Exact: 10 pts • Adjacent: 3 pts
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFCC33]/15 border border-[#FFCC33]/35 text-[#FFCC33] text-[11px] font-semibold">
+          🏆 Earn up to 10 PTS
         </span>
       </div>
 
@@ -99,7 +103,7 @@ export default function PredictionPanel({
           <div className="flex items-center gap-2 text-emerald-300 font-medium">
             <CheckCircle2 className="w-4 h-4" />
             <span>
-              Locked for Over {targetOver}: You predicted{' '}
+              Locked for Over {displayOver}: You predicted{' '}
               <strong>{existingPrediction.bucket}</strong> runs
             </span>
           </div>
@@ -109,31 +113,40 @@ export default function PredictionPanel({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            {BUCKETS.map((bucket) => (
-              <button
-                key={bucket}
-                type="button"
-                onClick={() => setSelectedBucket(bucket)}
-                disabled={isLocked || submitting}
-                className={`py-2.5 px-3 rounded-lg border text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
-                  selectedBucket === bucket
-                    ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
-                    : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                }`}
-              >
-                {bucket} runs
-              </button>
-            ))}
+          <div className="grid grid-cols-3 gap-2.5">
+            {BUCKETS.map((bucket) => {
+              const isSelected = selectedBucket === bucket;
+              return (
+                <button
+                  key={bucket}
+                  type="button"
+                  onClick={() => setSelectedBucket(bucket)}
+                  disabled={isLocked || submitting}
+                  className={`relative py-3.5 px-3 rounded-xl border text-center transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#00E58F] ${
+                    isSelected
+                      ? 'bg-[#00E58F]/15 border-[#00E58F] text-white shadow-[0_0_18px_rgba(0,229,143,0.28)] scale-[1.02]'
+                      : 'bg-[#111C2E] border-[#243247] text-[#94A3B8] hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#00E58F] text-[#05120B] text-[11px] font-bold flex items-center justify-center shadow">
+                      ✓
+                    </span>
+                  )}
+                  <div className="text-base font-extrabold">{bucket}</div>
+                  <div className="text-[11px] opacity-80">runs</div>
+                </button>
+              );
+            })}
           </div>
 
           <button
             type="submit"
             disabled={isLocked || submitting}
-            className="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="w-full py-2.5 px-4 rounded-full bg-gradient-to-r from-[#00C853] to-[#00E58F] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-[#05120B] font-bold text-sm transition flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(0,229,143,0.3)] focus:outline-none focus:ring-2 focus:ring-[#00E58F]"
           >
-            {isLocked && <Lock className="w-4 h-4" />}
-            {submitting ? 'Submitting...' : `Lock Prediction for Over ${targetOver}`}
+            <Lock className="w-4 h-4" />
+            {submitting ? 'Submitting...' : `Lock Prediction for Over ${displayOver}`}
           </button>
         </form>
       )}

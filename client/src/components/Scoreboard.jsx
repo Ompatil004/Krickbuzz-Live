@@ -58,22 +58,36 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
 
   const latestBall = recentBalls[recentBalls.length - 1];
 
-  // Compute Player of the Match when match is completed
+  const winnerLower = (match.winner || '').toLowerCase();
+  const winningShort =
+    winnerLower.includes('aus') || winnerLower.includes('australia')
+      ? teamBShort.toUpperCase()
+      : winnerLower.includes('ind') || winnerLower.includes('india')
+      ? teamAShort.toUpperCase()
+      : null;
+
+  // Compute Player of the Match from the winning team when match is completed
   let playerOfTheMatch = null;
   if (match.status === 'completed' && Array.isArray(match.inningsStats)) {
     const impactMap = new Map();
     for (const inn of match.inningsStats) {
-      for (const b of inn.batting || []) {
-        const cur = impactMap.get(b.name) || { name: b.name, runs: 0, wickets: 0, score: 0 };
-        cur.runs += b.runs || 0;
-        cur.score += b.runs || 0;
-        impactMap.set(b.name, cur);
+      const innBatTeam = (inn.battingTeam || '').toUpperCase();
+      const innBowlTeam = (inn.bowlingTeam || '').toUpperCase();
+      if (!winningShort || innBatTeam === winningShort) {
+        for (const b of inn.batting || []) {
+          const cur = impactMap.get(b.name) || { name: b.name, runs: 0, wickets: 0, score: 0 };
+          cur.runs += b.runs || 0;
+          cur.score += b.runs || 0;
+          impactMap.set(b.name, cur);
+        }
       }
-      for (const bw of inn.bowling || []) {
-        const cur = impactMap.get(bw.name) || { name: bw.name, runs: 0, wickets: 0, score: 0 };
-        cur.wickets += bw.wickets || 0;
-        cur.score += (bw.wickets || 0) * 25;
-        impactMap.set(bw.name, cur);
+      if (!winningShort || innBowlTeam === winningShort) {
+        for (const bw of inn.bowling || []) {
+          const cur = impactMap.get(bw.name) || { name: bw.name, runs: 0, wickets: 0, score: 0 };
+          cur.wickets += bw.wickets || 0;
+          cur.score += (bw.wickets || 0) * 25;
+          impactMap.set(bw.name, cur);
+        }
       }
     }
     for (const entry of impactMap.values()) {
@@ -83,9 +97,8 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
     }
   }
 
-  const winnerLower = (match.winner || '').toLowerCase();
   const winnerFlag =
-    winnerLower.includes('aus') || winnerLower.includes('australia')
+    winningShort === teamBShort.toUpperCase()
       ? '/images/flag-aus.png'
       : '/images/flag-ind.png';
   const currentInningsBalls = recentBalls.filter(
