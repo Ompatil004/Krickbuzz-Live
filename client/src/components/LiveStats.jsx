@@ -37,11 +37,8 @@ export default function LiveStats({ match }) {
   const calcEcon = (r, b) => (b > 0 ? (r / (b / 6)).toFixed(2) : '0.00');
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-          Current Batsmen
-        </h3>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-transparent">
+      <div className="bg-transparent">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs text-slate-400 border-b border-slate-800">
@@ -74,10 +71,7 @@ export default function LiveStats({ match }) {
         </table>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-          Current Bowler
-        </h3>
+      <div className="bg-transparent">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs text-slate-400 border-b border-slate-800">
