@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import AuthModal from '../components/AuthModal';
+import { FUNKY_AVATARS, getUserAvatar, setUserAvatar } from '../utils/avatars';
 
 const NAV_ITEMS = [
   { id: 'live', label: 'Home', icon: Home },
@@ -30,6 +31,8 @@ export default function MainLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('live');
   const [searchQuery, setSearchQuery] = useState('');
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [selectedAvatar, setSelectedAvatar] = useState('');
 
   const handleSelectSection = (sectionId) => {
     setActiveNav(sectionId);
@@ -45,14 +48,12 @@ export default function MainLayout() {
         className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-white/[0.08] bg-[#0A1118] px-4 py-5 justify-between sticky top-0 h-screen"
       >
         <div className="space-y-6">
-          <Link to="/" className="flex items-center gap-2.5 px-2">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center">
-              <Radio className="w-5 h-5 text-[#00E676]" />
-            </div>
-            <div>
-              <div className="font-bold text-base tracking-tight text-white">Krikbuzz Live</div>
-              <div className="text-[11px] text-[#A8B3C2]">Live Cricket. Smarter Insights.</div>
-            </div>
+          <Link to="/" className="flex items-center justify-center px-2">
+            <img
+              src="/images/krikbuzz-logo.png"
+              alt="Krikbuzz Live"
+              className="w-40 h-auto max-h-24 object-contain"
+            />
           </Link>
 
           <nav className="space-y-1.5" aria-label="Main Navigation">
@@ -109,14 +110,40 @@ export default function MainLayout() {
         <div className="space-y-3 pt-4 border-t border-white/[0.08]">
           {isAuthenticated ? (
             <>
-              <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-[#101B25] border border-white/[0.08]">
-                <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xs font-bold text-[#00E676]">
-                  {(user?.name || 'F').slice(0, 2).toUpperCase()}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-[#101B25] border border-white/[0.08]">
+                  <button
+                    type="button"
+                    onClick={() => setAvatarPickerOpen((v) => !v)}
+                    title="Choose your avatar"
+                    aria-label="Choose your avatar"
+                    className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-base hover:scale-105 transition shrink-0"
+                  >
+                    {selectedAvatar || getUserAvatar(user?.name)}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-white truncate">{user?.name}</div>
+                    <div className="text-[11px] text-[#A8B3C2] capitalize">{user?.role || 'Fan'}</div>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{user?.name}</div>
-                  <div className="text-[11px] text-[#A8B3C2] capitalize">{user?.role || 'Fan'}</div>
-                </div>
+                {avatarPickerOpen && (
+                  <div className="grid grid-cols-4 gap-1.5 p-2 rounded-xl bg-[#101B25] border border-white/10">
+                    {FUNKY_AVATARS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          setUserAvatar(user?.name, emoji);
+                          setSelectedAvatar(emoji);
+                          setAvatarPickerOpen(false);
+                        }}
+                        className="h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-base transition"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -152,9 +179,12 @@ export default function MainLayout() {
               >
                 {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               </button>
-              <Link to="/" className="flex items-center gap-2 font-bold text-base tracking-tight">
-                <Radio className="w-4 h-4 text-[#00E676]" />
-                <span>Krikbuzz Live</span>
+              <Link to="/" className="flex items-center">
+                <img
+                  src="/images/krikbuzz-logo.png"
+                  alt="Krikbuzz Live"
+                  className="h-9 w-auto object-contain"
+                />
               </Link>
             </div>
 

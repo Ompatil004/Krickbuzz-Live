@@ -1,4 +1,5 @@
 import { Trophy } from 'lucide-react';
+import { getUserAvatar } from '../utils/avatars';
 
 export default function Leaderboard({ entries = [], loading, error }) {
   return (
@@ -42,8 +43,13 @@ export default function Leaderboard({ entries = [], loading, error }) {
                   <td className="py-2 pr-2 font-semibold text-slate-400">
                     #{entry.rank}
                   </td>
-                  <td className="py-2 px-2 font-medium truncate max-w-[140px]">
-                    {entry.name}
+                  <td className="py-2 px-2 font-medium truncate max-w-[160px]">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-white/[0.06] border border-white/10 inline-flex items-center justify-center text-xs shrink-0">
+                        {getUserAvatar(entry.name)}
+                      </span>
+                      <span className="truncate">{entry.name}</span>
+                    </span>
                   </td>
                   <td className="py-2 px-2 text-right text-slate-400">
                     {entry.correctPredictions ?? 0}
