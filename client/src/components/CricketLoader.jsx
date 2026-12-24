@@ -32,6 +32,13 @@ export default function CricketLoader({ message = 'Loading live match centre...'
           transform-origin: center;
           animation: pitchPulse 1.35s ease-in-out infinite;
         }
+        @media (prefers-reduced-motion: reduce) {
+          .cricket-bat-swing,
+          .cricket-ball-flight,
+          .cricket-pitch-pulse {
+            animation: none;
+          }
+        }
       `}</style>
 
       <svg
