@@ -110,87 +110,97 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
         </div>
       </div>
 
-      {/* Both Teams Cricbuzz-Style Scoreboard */}
+      {/* Both Teams Cricbuzz-Style Scoreboard (first-batting team always on left) */}
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div
-          className={`rounded-lg border p-3.5 ${
-            isTeamABatting && match.status !== 'completed'
-              ? 'border-emerald-500/40 bg-emerald-500/5'
-              : 'border-slate-800 bg-slate-950/50'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-100">
-              {teamAName} ({teamAShort})
-            </span>
-            {isTeamABatting && match.status !== 'completed' && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                Batting
-              </span>
-            )}
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            {isTeamABatting ? (
-              <>
-                <span className="text-2xl sm:text-3xl font-bold text-white">
-                  {sb.runs}/{sb.wickets}
+        {[
+          ...(currentInnings === 1 ? isTeamBBatting : !isTeamBBatting)
+            ? ['B', 'A']
+            : ['A', 'B'],
+        ].map((slot) =>
+          slot === 'A' ? (
+            <div
+              key="teamA"
+              className={`rounded-lg border p-3.5 ${
+                isTeamABatting && match.status !== 'completed'
+                  ? 'border-emerald-500/40 bg-emerald-500/5'
+                  : 'border-slate-800 bg-slate-950/50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-100">
+                  {teamAName} ({teamAShort})
                 </span>
-                <span className="text-sm text-slate-300">({sb.overs} ov)</span>
-              </>
-            ) : currentInnings === 2 ? (
-              <>
-                <span className="text-2xl sm:text-3xl font-bold text-white">
-                  {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
+                {isTeamABatting && match.status !== 'completed' && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                    Batting
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                {isTeamABatting ? (
+                  <>
+                    <span className="text-2xl sm:text-3xl font-bold text-white">
+                      {sb.runs}/{sb.wickets}
+                    </span>
+                    <span className="text-sm text-slate-300">({sb.overs} ov)</span>
+                  </>
+                ) : currentInnings === 2 ? (
+                  <>
+                    <span className="text-2xl sm:text-3xl font-bold text-white">
+                      {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
+                    </span>
+                    <span className="text-sm text-slate-400">
+                      ({firstInnings?.overs ?? '20.0'} ov)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-sm text-slate-400">Yet to Bat</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              key="teamB"
+              className={`rounded-lg border p-3.5 ${
+                isTeamBBatting && match.status !== 'completed'
+                  ? 'border-emerald-500/40 bg-emerald-500/5'
+                  : 'border-slate-800 bg-slate-950/50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-100">
+                  {teamBName} ({teamBShort})
                 </span>
-                <span className="text-sm text-slate-400">
-                  ({firstInnings?.overs ?? '20.0'} ov)
-                </span>
-              </>
-            ) : (
-              <span className="text-sm text-slate-400">Yet to Bat</span>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`rounded-lg border p-3.5 ${
-            isTeamBBatting && match.status !== 'completed'
-              ? 'border-emerald-500/40 bg-emerald-500/5'
-              : 'border-slate-800 bg-slate-950/50'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-100">
-              {teamBName} ({teamBShort})
-            </span>
-            {isTeamBBatting && match.status !== 'completed' && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                Batting
-              </span>
-            )}
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            {isTeamBBatting ? (
-              <>
-                <span className="text-2xl sm:text-3xl font-bold text-white">
-                  {sb.runs}/{sb.wickets}
-                </span>
-                <span className="text-sm text-slate-300">({sb.overs} ov)</span>
-              </>
-            ) : currentInnings === 2 ? (
-              <>
-                <span className="text-2xl sm:text-3xl font-bold text-white">
-                  {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
-                </span>
-                <span className="text-sm text-slate-400">
-                  ({firstInnings?.overs ?? '20.0'} ov)
-                </span>
-              </>
-            ) : (
-              <span className="text-sm font-medium text-slate-400">Yet to Bat</span>
-            )}
-          </div>
-        </div>
+                {isTeamBBatting && match.status !== 'completed' && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                    Batting
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                {isTeamBBatting ? (
+                  <>
+                    <span className="text-2xl sm:text-3xl font-bold text-white">
+                      {sb.runs}/{sb.wickets}
+                    </span>
+                    <span className="text-sm text-slate-300">({sb.overs} ov)</span>
+                  </>
+                ) : currentInnings === 2 ? (
+                  <>
+                    <span className="text-2xl sm:text-3xl font-bold text-white">
+                      {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
+                    </span>
+                    <span className="text-sm text-slate-400">
+                      ({firstInnings?.overs ?? '20.0'} ov)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-sm font-medium text-slate-400">Yet to Bat</span>
+                )}
+              </div>
+            </div>
+          )
+        )}
       </div>
 
       {/* Match Situation / Target / Winner / Run Rate */}
