@@ -221,8 +221,6 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
         </div>
       )}
 
-      <WinProbabilityBar match={match} />
-
       {/* Overs Progress Bar */}
       <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center gap-3">
         <span className="text-xs font-semibold text-white shrink-0">

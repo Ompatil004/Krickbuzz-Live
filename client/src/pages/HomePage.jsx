@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import Scoreboard from '../components/Scoreboard';
+import WinProbabilityBar from '../components/WinProbabilityBar';
 import LiveStats from '../components/LiveStats';
 import ScorecardTab from '../components/ScorecardTab';
 import SquadsTab from '../components/SquadsTab';
@@ -215,11 +216,18 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <Scoreboard
-        match={match}
-        recentBalls={balls}
-        connectionStatus={connectionStatus}
-      />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+        <div className="xl:col-span-2">
+          <Scoreboard
+            match={match}
+            recentBalls={balls}
+            connectionStatus={connectionStatus}
+          />
+        </div>
+        <div className="xl:col-span-1">
+          <WinProbabilityBar match={match} />
+        </div>
+      </div>
 
       {/* Sticky Navigation Tabs */}
       <nav

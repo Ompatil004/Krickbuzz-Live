@@ -85,9 +85,17 @@ export default function WinProbabilityBar({ match }) {
   const strokeDashoffset = circumference - (teamA / 100) * circumference;
 
   return (
-    <div className="mt-4 pt-3.5 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center gap-4">
-      <div className="flex items-center gap-3 shrink-0">
-        <svg width="78" height="78" viewBox="0 0 80 80" className="-rotate-90" aria-hidden="true">
+    <section
+      aria-label="Win Probability"
+      className="kb-card rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between gap-4"
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-white">Win Probability</h2>
+        <span className="text-[11px] text-[#A8B3C2]">Live</span>
+      </div>
+
+      <div className="flex items-center justify-center gap-4 py-1">
+        <svg width="108" height="108" viewBox="0 0 80 80" className="-rotate-90 shrink-0" aria-hidden="true">
           <circle
             cx="40"
             cy="40"
@@ -111,14 +119,12 @@ export default function WinProbabilityBar({ match }) {
           />
         </svg>
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-[#A8B3C2]">Win Probability</div>
-          <div className="text-lg font-bold text-white leading-tight">
-            {leadingPct}% <span className="text-xs font-semibold text-[#00E676]">{leadingTeam}</span>
-          </div>
+          <div className="text-2xl font-extrabold text-white leading-tight">{leadingPct}%</div>
+          <div className="text-xs font-semibold text-[#00E676]">{leadingTeam} Win</div>
         </div>
       </div>
 
-      <div className="flex-1 min-w-0">
+      <div>
         <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
           <span className="text-[#00E676]">
             {teamAShort} <span className="text-white">{teamA}%</span>
@@ -138,6 +144,6 @@ export default function WinProbabilityBar({ match }) {
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }
