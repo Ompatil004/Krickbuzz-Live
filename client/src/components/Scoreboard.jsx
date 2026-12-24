@@ -130,14 +130,14 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
             )}
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            {currentInnings === 1 ? (
+            {isTeamABatting ? (
               <>
                 <span className="text-2xl sm:text-3xl font-bold text-white">
                   {sb.runs}/{sb.wickets}
                 </span>
                 <span className="text-sm text-slate-300">({sb.overs} ov)</span>
               </>
-            ) : (
+            ) : currentInnings === 2 ? (
               <>
                 <span className="text-2xl sm:text-3xl font-bold text-white">
                   {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
@@ -146,6 +146,8 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
                   ({firstInnings?.overs ?? '20.0'} ov)
                 </span>
               </>
+            ) : (
+              <span className="text-sm text-slate-400">Yet to Bat</span>
             )}
           </div>
         </div>
@@ -168,12 +170,21 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
             )}
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            {currentInnings === 2 ? (
+            {isTeamBBatting ? (
               <>
                 <span className="text-2xl sm:text-3xl font-bold text-white">
                   {sb.runs}/{sb.wickets}
                 </span>
                 <span className="text-sm text-slate-300">({sb.overs} ov)</span>
+              </>
+            ) : currentInnings === 2 ? (
+              <>
+                <span className="text-2xl sm:text-3xl font-bold text-white">
+                  {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
+                </span>
+                <span className="text-sm text-slate-400">
+                  ({firstInnings?.overs ?? '20.0'} ov)
+                </span>
               </>
             ) : (
               <span className="text-sm font-medium text-slate-400">Yet to Bat</span>
