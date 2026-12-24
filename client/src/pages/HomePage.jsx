@@ -18,6 +18,7 @@ import PredictionPanel from '../components/PredictionPanel';
 import Leaderboard from '../components/Leaderboard';
 import FanChat from '../components/FanChat';
 import AskMatch from '../components/AskMatch';
+import CricketLoader from '../components/CricketLoader';
 
 const MATCH_ID = 'demo';
 
@@ -176,11 +177,13 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className="py-16 text-center text-sm text-slate-400">
-        {wakingUp
-          ? 'Waking up live match server... please wait.'
-          : 'Loading live match centre...'}
-      </div>
+      <CricketLoader
+        message={
+          wakingUp
+            ? 'Waking up live match server... please wait.'
+            : 'Loading live match centre...'
+        }
+      />
     );
   }
 
