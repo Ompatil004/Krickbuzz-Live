@@ -237,7 +237,63 @@ export async function executeMatchQuery(matchId, question) {
       };
     }
 
-    default:
-      return { answer: UNRELATED_QUESTION, grounded: false };
+    default: {
+      const qLower = question.toLowerCase();
+      if (/\bplaying\b|\bxi\b|\bsquad\b/.test(qLower) && match?.squads) {
+        const allPlayers = [
+          ...(match.squads.IND || []).map((p) => ({ ...p, teamName: match.teamA?.name || 'India' })),
+          ...(match.squads.AUS || []).map((p) => ({ ...p, teamName: match.teamB?.name || 'Australia' })),
+        ];
+        const matched = allPlayers.find((p) => {
+          const nameLower = (p.name || '').toLowerCase();
+          const parts = nameLower.replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+          return parts.some((part) => qLower.includes(part));
+        });
+        if (matched) {
+          const status = matched.inPlayingXI === false ? 'on the bench' : 'in the Playing XI';
+          return {
+            answer: `Yes, ${matched.name} is ${status} for ${matched.teamName} in this match.`,
+            grounded: true,
+          };
+        }
+      }
+
+      // Check if the question is cricket/match-related; if so, answer using grounded live match context + AI
+      const isMatchRelated =
+        /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|who|how|what|when|is)\b/.test(
+          qLower
+        );
+      if (!isMatchRelated) {
+        return { answer: UNRELATED_QUESTION, grounded: false };
+      }
+
+      const sb = match.scoreboard || {};
+      const tossText = match.toss?.completed
+        ? `${match.toss.winner} won the toss and elected to ${match.toss.decision}.`
+        : 'Toss pending.';
+      const summary = [
+        `Match: ${match.title} (${match.status}, Innings ${match.currentInnings || 1}).`,
+        `Toss: ${tossText}`,
+        `Batting: ${match.battingTeam} ${sb.runs ?? 0}/${sb.wickets ?? 0} (${sb.overs ?? '0.0'} ov, CRR ${sb.runRate ?? 0}).`,
+        match.target ? `Target: ${match.target}.` : '',
+        match.striker ? `Batters: ${match.striker}* & ${match.nonStriker || 'N/A'}. Bowler: ${match.currentBowler || 'N/A'}.` : '',
+        match.winner ? `Result: ${match.winner}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      try {
+        const aiReply = await generateText(
+          `You are a concise cricket match assistant. Answer the user's question ONLY using these verified live match facts. If the question is not about cricket or this match, reply exactly: "${UNRELATED_QUESTION}"\n\nFacts: ${summary}\n\nQuestion: ${question}`,
+          { maxTokens: 120, temperature: 0.2 }
+        );
+        if (aiReply && aiReply.trim()) {
+          return { answer: aiReply.trim(), grounded: true };
+        }
+      } catch {
+        // Fall back to deterministic live match summary when AI is unavailable
+      }
+      return { answer: summary, grounded: true };
+    }
   }
 }
