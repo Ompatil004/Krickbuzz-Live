@@ -88,9 +88,6 @@ export async function executeMatchQuery(matchId, question) {
   }
 
   const parsed = parseMatchIntent(question);
-  if (parsed.intent === 'unrelated') {
-    return { answer: UNRELATED_QUESTION, grounded: false };
-  }
 
   const sb = match.scoreboard || { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 };
   const currentInnings = match.currentInnings || 1;
