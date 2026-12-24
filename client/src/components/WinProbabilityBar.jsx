@@ -50,7 +50,6 @@ export function calculateWinProbability(match) {
     } else {
       const rrr = (runsNeeded / ballsLeft) * 6;
       const wicketBonus = (10 - wickets) * 2.5;
-      // Par RRR in T20 is ~8.5
       const rrrAdvantage = (8.5 - rrr) * 5.2;
       battingProb = clamp(Math.round(45 + rrrAdvantage + wicketBonus * 0.4), 3, 97);
     }
@@ -67,29 +66,65 @@ export default function WinProbabilityBar({ match }) {
   const teamAShort = match.teamA?.shortName || 'IND';
   const teamBShort = match.teamB?.shortName || 'AUS';
   const { teamA, teamB } = calculateWinProbability(match);
+  const leadingTeam = teamA >= teamB ? teamAShort : teamBShort;
+  const leadingPct = Math.max(teamA, teamB);
+  const radius = 32;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (teamA / 100) * circumference;
 
   return (
-    <div className="mt-4 pt-3 border-t border-slate-800/70">
-      <div className="flex items-center justify-between text-[11px] font-semibold mb-1.5">
-        <span className="text-sky-300">
-          {teamAShort} <span className="text-slate-100">{teamA}%</span>
-        </span>
-        <span className="uppercase tracking-wider text-slate-500 text-[10px]">
-          Win Probability
-        </span>
-        <span className="text-amber-300">
-          <span className="text-slate-100">{teamB}%</span> {teamBShort}
-        </span>
+    <div className="mt-4 pt-3.5 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center gap-4">
+      <div className="flex items-center gap-3 shrink-0">
+        <svg width="78" height="78" viewBox="0 0 80 80" className="-rotate-90" aria-hidden="true">
+          <circle
+            cx="40"
+            cy="40"
+            r={radius}
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth="7"
+            strokeOpacity="0.35"
+          />
+          <circle
+            cx="40"
+            cy="40"
+            r={radius}
+            fill="none"
+            stroke="#00E676"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <div>
+          <div className="text-[10px] uppercase tracking-wider text-[#A8B3C2]">Win Probability</div>
+          <div className="text-lg font-bold text-white leading-tight">
+            {leadingPct}% <span className="text-xs font-semibold text-[#00E676]">{leadingTeam}</span>
+          </div>
+        </div>
       </div>
-      <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden flex">
-        <div
-          className="h-full bg-gradient-to-r from-sky-500 to-sky-400 transition-all duration-500"
-          style={{ width: `${teamA}%` }}
-        />
-        <div
-          className="h-full bg-gradient-to-r from-amber-400 to-amber-500 transition-all duration-500"
-          style={{ width: `${teamB}%` }}
-        />
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+          <span className="text-[#00E676]">
+            {teamAShort} <span className="text-white">{teamA}%</span>
+          </span>
+          <span className="text-amber-300">
+            <span className="text-white">{teamB}%</span> {teamBShort}
+          </span>
+        </div>
+        <div className="h-2.5 w-full rounded-full bg-slate-800/90 overflow-hidden flex">
+          <div
+            className="h-full bg-gradient-to-r from-[#00C853] to-[#00E676] transition-all duration-500"
+            style={{ width: `${teamA}%` }}
+          />
+          <div
+            className="h-full bg-gradient-to-r from-amber-400 to-amber-500 transition-all duration-500"
+            style={{ width: `${teamB}%` }}
+          />
+        </div>
       </div>
     </div>
   );

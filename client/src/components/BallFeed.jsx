@@ -31,7 +31,7 @@ export default function BallFeed({ balls = [], loading, error, pageSize = 15 }) 
   return (
     <section
       aria-label="Ball-by-ball Commentary"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="kb-card rounded-2xl p-4 sm:p-5"
     >
       <div className="flex items-center justify-between border-b border-slate-800 pb-3">
         <h2 className="text-base font-semibold text-slate-100">Ball-by-Ball</h2>

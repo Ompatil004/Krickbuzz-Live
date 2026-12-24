@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+:root {
+  --kb-bg-main: #070d12;
+  --kb-bg-secondary: #0d151d;
+  --kb-bg-card: #101b25;
+  --kb-green-primary: #00e676;
+  --kb-green-secondary: #00c853;
+  --kb-text-primary: #f5f7fa;
+  --kb-text-secondary: #a8b3c2;
+  --kb-border: rgba(255, 255, 255, 0.09);
+}
+
+html,
+body {
+  background-color: var(--kb-bg-main);
+  color: var(--kb-text-primary);
+  overflow-x: hidden;
+}
+
+.kb-card {
+  background: linear-gradient(180deg, rgba(16, 27, 37, 0.96) 0%, rgba(11, 20, 28, 0.98) 100%);
+  border: 1px solid var(--kb-border);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
+}
+
+.kb-stadium-card {
+  background:
+    linear-gradient(180deg, rgba(7, 13, 18, 0.72) 0%, rgba(9, 17, 24, 0.92) 100%),
+    url('/images/stadium-bg.jpg') center/cover no-repeat;
+  border: 1px solid rgba(0, 230, 118, 0.28);
+  box-shadow: 0 18px 42px -18px rgba(0, 230, 118, 0.25);
+}
+
+.kb-green-glow {
+  box-shadow: 0 0 20px rgba(0, 230, 118, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -183,7 +183,7 @@ describe('Krikbuzz Live Frontend', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign In' }));
 
-    await waitFor(() => expect(screen.getByText('Om Patil')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('Om Patil').length).toBeGreaterThan(0));
 
     fireEvent.click(screen.getByRole('button', { name: /Lock Prediction for Over 1/i }));
     await waitFor(() =>

@@ -56,7 +56,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
   return (
     <section
       aria-label="Live Scoreboard"
-      className="rounded-xl border border-slate-800 bg-slate-900/90 p-4 sm:p-6 shadow-sm"
+      className="kb-stadium-card rounded-2xl p-4 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div>
@@ -222,6 +222,22 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
       )}
 
       <WinProbabilityBar match={match} />
+
+      {/* Overs Progress Bar */}
+      <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center gap-3">
+        <span className="text-xs font-semibold text-white shrink-0">
+          {sb.overs || '0.0'} / {match.maxOvers || 20} Overs
+        </span>
+        <div className="flex-1 h-2 rounded-full bg-slate-800/90 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#00C853] to-[#00E676] shadow-[0_0_12px_rgba(0,230,118,0.45)] transition-all duration-500"
+            style={{ width: `${Math.min(100, Math.round(((sb.legalBalls || 0) / maxBalls) * 100))}%` }}
+          />
+        </div>
+        <span className="text-xs font-semibold text-[#00E676] shrink-0">
+          CRR: {Number(sb.runRate || 0).toFixed(2)}
+        </span>
+      </div>
     </section>
   );
 }

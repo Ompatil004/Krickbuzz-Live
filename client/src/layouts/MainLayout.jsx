@@ -1,54 +1,262 @@
 import { useState } from 'react';
 import { Outlet, Link } from 'react-router-dom';
-import { Radio, LogOut, User as UserIcon } from 'lucide-react';
+import {
+  Radio,
+  LogOut,
+  User as UserIcon,
+  Home,
+  Trophy,
+  Sparkles,
+  MessageSquare,
+  Tv,
+  Search,
+  Menu,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import AuthModal from '../components/AuthModal';
+
+const NAV_ITEMS = [
+  { id: 'live', label: 'Home', icon: Home },
+  { id: 'scorecard', label: 'Live Matches', icon: Tv, badge: '1' },
+  { id: 'predictions', label: 'Leaderboard', icon: Trophy },
+  { id: 'ask', label: 'Ask Match', icon: Sparkles },
+  { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
+];
 
 export default function MainLayout() {
   const { isAuthenticated, user, logout } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState('live');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleSelectSection = (sectionId) => {
+    setActiveNav(sectionId);
+    setMobileMenuOpen(false);
+    window.dispatchEvent(new CustomEvent('kb:select-tab', { detail: sectionId }));
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2 font-bold text-lg tracking-tight">
-            <Radio className="w-5 h-5 text-emerald-400" />
-            <span>Krikbuzz Live</span>
+    <div className="min-h-screen flex bg-[#070D12] text-[#F5F7FA]">
+      {/* Desktop Sidebar */}
+      <aside
+        aria-label="Primary Sidebar"
+        className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-white/[0.08] bg-[#0A1118] px-4 py-5 justify-between sticky top-0 h-screen"
+      >
+        <div className="space-y-6">
+          <Link to="/" className="flex items-center gap-2.5 px-2">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center">
+              <Radio className="w-5 h-5 text-[#00E676]" />
+            </div>
+            <div>
+              <div className="font-bold text-base tracking-tight text-white">Krikbuzz Live</div>
+              <div className="text-[11px] text-[#A8B3C2]">Live Cricket. Smarter Insights.</div>
+            </div>
           </Link>
 
-          <div className="flex items-center gap-3">
-            {isAuthenticated ? (
-              <>
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                  <UserIcon className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="font-medium">{user?.name}</span>
-                </div>
+          <nav className="space-y-1.5" aria-label="Main Navigation">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={logout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-600 text-xs font-medium text-slate-200 transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  onClick={() => handleSelectSection(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-[#00E676] text-[#05120B] font-semibold shadow-[0_0_20px_rgba(0,230,118,0.28)]'
+                      : 'text-[#A8B3C2] hover:text-white hover:bg-white/[0.05]'
+                  }`}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Logout</span>
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge && (
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                        isActive ? 'bg-[#05120B]/20 text-[#05120B]' : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
-              >
-                Sign In
-              </button>
-            )}
+              );
+            })}
+          </nav>
+
+          <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-[#101B25] to-[#0D151D] p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#00E676]">
+              <Trophy className="w-4 h-4" />
+              <span>Predict &amp; Win!</span>
+            </div>
+            <p className="text-xs text-[#A8B3C2] leading-relaxed">
+              Test your cricket knowledge and climb the live match leaderboard.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleSelectSection('predictions')}
+              className="w-full py-2 rounded-lg bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition"
+            >
+              Join Now →
+            </button>
           </div>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6">
-        <Outlet context={{ openAuthModal: () => setAuthModalOpen(true) }} />
-      </main>
+        <div className="space-y-3 pt-4 border-t border-white/[0.08]">
+          {isAuthenticated ? (
+            <>
+              <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-[#101B25] border border-white/[0.08]">
+                <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xs font-bold text-[#00E676]">
+                  {(user?.name || 'F').slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white truncate">{user?.name}</div>
+                  <div className="text-[11px] text-[#A8B3C2] capitalize">{user?.role || 'Fan'}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-white/[0.1] hover:border-white/20 text-xs font-medium text-[#A8B3C2] hover:text-white transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="w-full py-2.5 rounded-xl bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition"
+            >
+              Sign In
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="border-b border-white/[0.08] bg-[#0D151D]/90 backdrop-blur sticky top-0 z-20">
+          <div className="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label="Toggle navigation menu"
+                className="p-2 rounded-lg border border-white/[0.08] text-[#A8B3C2] hover:text-white"
+              >
+                {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
+              <Link to="/" className="flex items-center gap-2 font-bold text-base tracking-tight">
+                <Radio className="w-4 h-4 text-[#00E676]" />
+                <span>Krikbuzz Live</span>
+              </Link>
+            </div>
+
+            <div className="hidden sm:flex items-center flex-1 max-w-md relative">
+              <Search className="w-4 h-4 text-[#A8B3C2] absolute left-3 pointer-events-none" />
+              <input
+                id="header-match-search"
+                name="search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search matches, teams..."
+                aria-label="Search matches and teams"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#101B25] pl-9 pr-3 py-1.5 text-xs sm:text-sm text-white placeholder-[#A8B3C2]/70 focus:outline-none focus:border-[#00E676]"
+              />
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-xs font-semibold text-[#00E676]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
+                Live
+              </span>
+
+              {isAuthenticated ? (
+                <div className="flex items-center gap-2 lg:hidden">
+                  <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 bg-[#101B25] px-2.5 py-1.5 rounded-lg border border-white/[0.08]">
+                    <UserIcon className="w-3.5 h-3.5 text-[#00E676]" />
+                    <span className="font-medium">{user?.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.1] text-xs font-medium text-slate-200"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className="lg:hidden px-3.5 py-1.5 rounded-lg bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition"
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
+          </div>
+
+          {mobileMenuOpen && (
+            <div className="lg:hidden border-t border-white/[0.08] bg-[#0D151D] px-3 py-3 space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectSection(item.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium ${
+                      activeNav === item.id
+                        ? 'bg-[#00E676] text-[#05120B] font-semibold'
+                        : 'text-[#A8B3C2] hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </header>
+
+        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 py-4 sm:py-6 pb-20 lg:pb-8">
+          <Outlet context={{ openAuthModal: () => setAuthModalOpen(true) }} />
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile Quick Navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-20 border-t border-white/[0.08] bg-[#0D151D]/95 backdrop-blur px-2 py-1.5 flex items-center justify-around"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeNav === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectSection(item.id)}
+              className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-lg text-[10px] font-medium ${
+                isActive ? 'text-[#00E676]' : 'text-[#A8B3C2]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label.split(' ')[0]}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
