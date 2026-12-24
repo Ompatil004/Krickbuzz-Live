@@ -64,7 +64,27 @@ export async function startSimulator(
       const { match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
       if (updatedMatch.status === 'completed') {
         if (matchId === 'demo') {
-          // Automatically start a new T20 match cycle while preserving previous deliveries
+          // Automatically start a new T20 match cycle with a random toss while preserving previous deliveries
+          const teamAShort = updatedMatch.teamA?.shortName || 'IND';
+          const teamBShort = updatedMatch.teamB?.shortName || 'AUS';
+          const teamAName = updatedMatch.teamA?.name || 'India';
+          const teamBName = updatedMatch.teamB?.name || 'Australia';
+          const tossWinnerIsA = Math.random() < 0.5;
+          const tossDecision = Math.random() < 0.5 ? 'bat' : 'bowl';
+          const teamABatsFirst =
+            (tossWinnerIsA && tossDecision === 'bat') ||
+            (!tossWinnerIsA && tossDecision === 'bowl');
+          const nextBattingTeam = teamABatsFirst ? teamAShort : teamBShort;
+          const nextBowlingTeam = teamABatsFirst ? teamBShort : teamAShort;
+          const battingSquad = updatedMatch.squads?.[nextBattingTeam] || [];
+          const bowlingSquad = updatedMatch.squads?.[nextBowlingTeam] || [];
+          const nextStriker =
+            battingSquad[0]?.name || (nextBattingTeam === 'IND' ? 'R. Sharma' : 'T. Head');
+          const nextNonStriker =
+            battingSquad[1]?.name || (nextBattingTeam === 'IND' ? 'S. Gill' : 'M. Marsh');
+          const nextBowler =
+            bowlingSquad[8]?.name || (nextBowlingTeam === 'AUS' ? 'M. Starc' : 'J. Bumrah');
+
           await Match.updateOne(
             { matchId: 'demo' },
             {
@@ -73,16 +93,16 @@ export async function startSimulator(
                 status: 'live',
                 simulatorEnabled: true,
                 currentInnings: 1,
-                battingTeam: updatedMatch.teamA?.shortName || 'IND',
-                bowlingTeam: updatedMatch.teamB?.shortName || 'AUS',
-                striker: 'R. Sharma',
-                nonStriker: 'S. Gill',
-                currentBowler: 'M. Starc',
+                battingTeam: nextBattingTeam,
+                bowlingTeam: nextBowlingTeam,
+                striker: nextStriker,
+                nonStriker: nextNonStriker,
+                currentBowler: nextBowler,
                 target: null,
                 winner: null,
                 toss: {
-                  winner: updatedMatch.teamA?.name || 'India',
-                  decision: 'bat',
+                  winner: tossWinnerIsA ? teamAName : teamBName,
+                  decision: tossDecision,
                   completed: true,
                 },
                 inningsStats: [],
