@@ -116,7 +116,11 @@ export async function startSimulator(
               },
             }
           );
-          console.log('[Simulator:demo] Match completed; starting new T20 match cycle');
+          console.log('[Simulator:demo] Match completed; pausing 60s before next T20 match cycle');
+          if (state.running) {
+            state.timerId = setTimeout(tick, 60000);
+          }
+          return;
         } else {
           stopSimulator(matchId);
           return;

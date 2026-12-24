@@ -9,7 +9,7 @@ export default function ScorecardTab({ match }) {
     (i) => i.inningsNumber === selectedInnings
   );
 
-  const teamKey = selectedInnings === 1 ? 'IND' : 'AUS';
+  const teamKey = innStat?.battingTeam || (selectedInnings === 1 ? 'IND' : 'AUS');
   const squad = (match.squads?.[teamKey] || []).filter((p) => p.inPlayingXI !== false);
   const battedNames = new Set((innStat?.batting || []).map((b) => b.name));
   const didNotBat = squad.filter((p) => !battedNames.has(p.name)).map((p) => p.name);
@@ -20,20 +20,30 @@ export default function ScorecardTab({ match }) {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        {[1, 2].map((num) => (
-          <button
-            key={num}
-            type="button"
-            onClick={() => setSelectedInnings(num)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold border transition ${
-              selectedInnings === num
-                ? 'bg-blue-600 border-blue-500 text-white'
-                : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            {num === 1 ? 'IND - 1st Innings' : 'AUS - 2nd Innings'}
-          </button>
-        ))}
+        {[1, 2].map((num) => {
+          const innObj = (match.inningsStats || []).find((i) => i.inningsNumber === num);
+          const labelTeam =
+            innObj?.battingTeam ||
+            (num === 1
+              ? match.firstInningsScore?.battingTeam ||
+                (match.currentInnings === 1 ? match.battingTeam : match.bowlingTeam) ||
+                'IND'
+              : (match.currentInnings === 2 ? match.battingTeam : match.bowlingTeam) || 'AUS');
+          return (
+            <button
+              key={num}
+              type="button"
+              onClick={() => setSelectedInnings(num)}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold border transition ${
+                selectedInnings === num
+                  ? 'bg-[#00E676] border-[#00E676] text-[#05120B]'
+                  : 'bg-[#0B141D] border-white/[0.08] text-[#A8B3C2] hover:border-white/20'
+              }`}
+            >
+              {labelTeam} - {num === 1 ? '1st' : '2nd'} Innings
+            </button>
+          );
+        })}
       </div>
 
       {!innStat ? (

@@ -5,11 +5,19 @@ export default function Leaderboard({ entries = [], loading, error }) {
   return (
     <section
       aria-label="Live Leaderboard"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="kb-leaderboard-card rounded-2xl p-4 sm:p-5"
     >
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-        <Trophy className="w-4 h-4 text-amber-400" />
-        <h2 className="text-base font-semibold text-slate-100">Leaderboard</h2>
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div className="flex items-center gap-2">
+          <Trophy className="w-4 h-4 text-amber-400" />
+          <div>
+            <h2 className="text-base font-semibold text-white">Leaderboard</h2>
+            <p className="text-[11px] text-[#A8B3C2]">Top Fans Predicting Live</p>
+          </div>
+        </div>
+        <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[#A8B3C2]">
+          This Match
+        </span>
       </div>
 
       {loading && (

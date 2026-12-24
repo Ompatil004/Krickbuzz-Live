@@ -89,18 +89,24 @@ export default function MainLayout() {
             })}
           </nav>
 
-          <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-[#101B25] to-[#0D151D] p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#00E676]">
-              <Trophy className="w-4 h-4" />
-              <span>Predict &amp; Win!</span>
+          <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-[#101B25] to-[#0D151D] p-3.5 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <img
+                src="/images/trophy.png"
+                alt="Predict & Win Trophy"
+                className="w-12 h-12 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(251,191,36,0.35)]"
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white">Predict &amp; Win!</div>
+                <p className="text-[11px] text-[#A8B3C2] leading-snug mt-0.5">
+                  Test your cricket knowledge and earn points!
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-[#A8B3C2] leading-relaxed">
-              Test your cricket knowledge and climb the live match leaderboard.
-            </p>
             <button
               type="button"
               onClick={() => handleSelectSection('predictions')}
-              className="w-full py-2 rounded-lg bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition"
+              className="w-full py-2 rounded-full bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition shadow-[0_0_14px_rgba(0,230,118,0.28)]"
             >
               Join Now →
             </button>

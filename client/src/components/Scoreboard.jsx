@@ -57,6 +57,37 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
       : null;
 
   const latestBall = recentBalls[recentBalls.length - 1];
+
+  // Compute Player of the Match when match is completed
+  let playerOfTheMatch = null;
+  if (match.status === 'completed' && Array.isArray(match.inningsStats)) {
+    const impactMap = new Map();
+    for (const inn of match.inningsStats) {
+      for (const b of inn.batting || []) {
+        const cur = impactMap.get(b.name) || { name: b.name, runs: 0, wickets: 0, score: 0 };
+        cur.runs += b.runs || 0;
+        cur.score += b.runs || 0;
+        impactMap.set(b.name, cur);
+      }
+      for (const bw of inn.bowling || []) {
+        const cur = impactMap.get(bw.name) || { name: bw.name, runs: 0, wickets: 0, score: 0 };
+        cur.wickets += bw.wickets || 0;
+        cur.score += (bw.wickets || 0) * 25;
+        impactMap.set(bw.name, cur);
+      }
+    }
+    for (const entry of impactMap.values()) {
+      if (!playerOfTheMatch || entry.score > playerOfTheMatch.score) {
+        playerOfTheMatch = entry;
+      }
+    }
+  }
+
+  const winnerLower = (match.winner || '').toLowerCase();
+  const winnerFlag =
+    winnerLower.includes('aus') || winnerLower.includes('australia')
+      ? '/images/flag-aus.png'
+      : '/images/flag-ind.png';
   const currentInningsBalls = recentBalls.filter(
     (b) =>
       (!match.matchCycleId || !b.matchCycleId || b.matchCycleId === match.matchCycleId) &&
@@ -74,8 +105,24 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
   return (
     <section
       aria-label="Live Scoreboard"
-      className="kb-stadium-card rounded-2xl p-4 sm:p-6"
+      className="kb-stadium-card rounded-2xl p-4 sm:p-6 relative overflow-hidden"
     >
+      {match.status === 'completed' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-20 flex justify-around items-start overflow-hidden"
+        >
+          {['🎆', '✨', '🎇', '🎉', '✨', '🎆'].map((icon, idx) => (
+            <span
+              key={idx}
+              className="text-xl sm:text-2xl animate-bounce"
+              style={{ animationDelay: `${idx * 150}ms` }}
+            >
+              {icon}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div>
           <div className="flex items-center gap-2">
@@ -122,107 +169,116 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
         </div>
       </div>
 
-      {/* Both Teams Cricbuzz-Style Scoreboard (first-batting team always on left) */}
-      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {[
-          ...(currentInnings === 1 ? isTeamBBatting : !isTeamBBatting)
+      {/* Both Teams Cricbuzz-Style Scoreboard (first-batting team always on left, VS in center) */}
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4">
+        {(() => {
+          const order = (currentInnings === 1 ? isTeamBBatting : !isTeamBBatting)
             ? ['B', 'A']
-            : ['A', 'B'],
-        ].map((slot) =>
-          slot === 'A' ? (
-            <div
-              key="teamA"
-              className={`rounded-lg border p-3.5 ${
-                isTeamABatting && match.status !== 'completed'
-                  ? 'border-emerald-500/40 bg-emerald-500/5'
-                  : 'border-slate-800 bg-slate-950/50'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-100">
-                  {teamAName} ({teamAShort})
-                </span>
-                {isTeamABatting && match.status !== 'completed' && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                    Batting
-                  </span>
-                )}
+            : ['A', 'B'];
+          const renderTeam = (slot, alignRight) => {
+            const isA = slot === 'A';
+            const name = isA ? teamAName : teamBName;
+            const short = isA ? teamAShort : teamBShort;
+            const isBatting = isA ? isTeamABatting : isTeamBBatting;
+            const flagSrc = short.toUpperCase() === 'AUS' ? '/images/flag-aus.png' : '/images/flag-ind.png';
+
+            return (
+              <div
+                key={slot}
+                className={`flex items-center gap-3 sm:gap-4 rounded-xl border p-3.5 ${
+                  alignRight ? 'sm:flex-row-reverse sm:text-right' : ''
+                } ${
+                  isBatting && match.status !== 'completed'
+                    ? 'border-[#00E676]/40 bg-[#00E676]/[0.06]'
+                    : 'border-white/[0.08] bg-slate-950/45'
+                }`}
+              >
+                <img
+                  src={flagSrc}
+                  alt={`${name} flag`}
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-white/20 shrink-0 shadow-md"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className={`flex items-center gap-2 ${alignRight ? 'sm:justify-end' : ''}`}>
+                    <span className="text-sm font-bold text-slate-100 truncate">
+                      {name} ({short})
+                    </span>
+                    {isBatting && match.status !== 'completed' && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                        Batting
+                      </span>
+                    )}
+                  </div>
+                  <div className={`mt-1 flex items-baseline gap-2 ${alignRight ? 'sm:justify-end' : ''}`}>
+                    {isBatting ? (
+                      <>
+                        <span className="text-2xl sm:text-3xl font-extrabold text-white">
+                          {sb.runs}/{sb.wickets}
+                        </span>
+                        <span className="text-sm text-slate-300">({sb.overs} ov)</span>
+                      </>
+                    ) : currentInnings === 2 ? (
+                      <>
+                        <span className="text-2xl sm:text-3xl font-extrabold text-white">
+                          {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
+                        </span>
+                        <span className="text-sm text-slate-400">
+                          ({firstInnings?.overs ?? '20.0'} ov)
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-sm font-medium text-slate-400">Yet to Bat</span>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                {isTeamABatting ? (
-                  <>
-                    <span className="text-2xl sm:text-3xl font-bold text-white">
-                      {sb.runs}/{sb.wickets}
-                    </span>
-                    <span className="text-sm text-slate-300">({sb.overs} ov)</span>
-                  </>
-                ) : currentInnings === 2 ? (
-                  <>
-                    <span className="text-2xl sm:text-3xl font-bold text-white">
-                      {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
-                    </span>
-                    <span className="text-sm text-slate-400">
-                      ({firstInnings?.overs ?? '20.0'} ov)
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm text-slate-400">Yet to Bat</span>
-                )}
+            );
+          };
+
+          return (
+            <>
+              {renderTeam(order[0], false)}
+              <div className="flex items-center justify-center">
+                <img
+                  src="/images/vs-badge.png"
+                  alt="VS"
+                  className="w-11 h-11 sm:w-14 sm:h-14 object-contain drop-shadow-[0_0_12px_rgba(0,230,118,0.45)]"
+                />
               </div>
-            </div>
-          ) : (
-            <div
-              key="teamB"
-              className={`rounded-lg border p-3.5 ${
-                isTeamBBatting && match.status !== 'completed'
-                  ? 'border-emerald-500/40 bg-emerald-500/5'
-                  : 'border-slate-800 bg-slate-950/50'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-100">
-                  {teamBName} ({teamBShort})
-                </span>
-                {isTeamBBatting && match.status !== 'completed' && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                    Batting
-                  </span>
-                )}
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                {isTeamBBatting ? (
-                  <>
-                    <span className="text-2xl sm:text-3xl font-bold text-white">
-                      {sb.runs}/{sb.wickets}
-                    </span>
-                    <span className="text-sm text-slate-300">({sb.overs} ov)</span>
-                  </>
-                ) : currentInnings === 2 ? (
-                  <>
-                    <span className="text-2xl sm:text-3xl font-bold text-white">
-                      {firstInnings?.runs ?? 0}/{firstInnings?.wickets ?? 0}
-                    </span>
-                    <span className="text-sm text-slate-400">
-                      ({firstInnings?.overs ?? '20.0'} ov)
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm font-medium text-slate-400">Yet to Bat</span>
-                )}
-              </div>
-            </div>
-          )
-        )}
+              {renderTeam(order[1], true)}
+            </>
+          );
+        })()}
       </div>
 
       {/* Match Situation / Target / Winner / Run Rate */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
         <div className="flex flex-wrap items-center gap-3">
           {match.winner ? (
-            <span className="font-semibold text-emerald-400">{match.winner}</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-2.5 rounded-xl bg-[#00E676]/15 border border-[#00E676]/40 px-3 py-1.5">
+                <img
+                  src={winnerFlag}
+                  alt="Winner flag"
+                  className="w-7 h-7 rounded-full object-cover border border-white/25"
+                />
+                <span className="text-sm sm:text-base font-extrabold text-[#00E676]">
+                  {match.winner}
+                </span>
+              </div>
+              {playerOfTheMatch && (
+                <span className="text-xs font-semibold text-amber-300">
+                  ★ Player of the Match: <strong className="text-white">{playerOfTheMatch.name}</strong>
+                  {playerOfTheMatch.runs > 0 ? ` (${playerOfTheMatch.runs} runs` : ' ('}
+                  {playerOfTheMatch.wickets > 0
+                    ? `${playerOfTheMatch.runs > 0 ? ', ' : ''}${playerOfTheMatch.wickets} wkts)`
+                    : ')'}
+                </span>
+              )}
+            </div>
           ) : match.target && currentInnings === 2 ? (
             <span className="text-slate-200 font-medium">
-              Target: <strong>{match.target}</strong> • {teamBName} needs{' '}
+              Target: <strong>{match.target}</strong> • {isTeamABatting ? teamAName : teamBName} needs{' '}
               <strong>{runsNeeded}</strong> runs from <strong>{ballsRemaining}</strong> balls
               {reqRunRate ? ` (RRR: ${reqRunRate})` : ''}
             </span>
@@ -233,12 +289,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           )}
         </div>
 
-        {latestBall && (
-          <div className="text-xs text-slate-300">
-            <span className="text-slate-400">Batter / Bowler:</span>{' '}
-            <span className="font-medium">{latestBall.batter} • {latestBall.bowler}</span>
-          </div>
-        )}
+        {latestBall && null}
       </div>
 
       <div className="mt-4">
