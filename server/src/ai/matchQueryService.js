@@ -296,6 +296,44 @@ export async function executeMatchQuery(matchId, question) {
         }
       }
 
+      if (/\b(win|winning)\b.*\b(probab|percent|percentage|chance|chances|predict|prediction)\b|\b(probab|percent|percentage|chance|chances)\b.*\b(win|winning)\b/.test(normalizedQ)) {
+        const sb = match.scoreboard || {};
+        const runs = sb.runs || 0;
+        const wickets = sb.wickets || 0;
+        const legalBalls = sb.legalBalls || 0;
+        const maxBalls = (match.maxOvers || 20) * 6;
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+        const teamAShort = match.teamA?.shortName || 'IND';
+        const teamBShort = match.teamB?.shortName || 'AUS';
+        const battingUpper = (match.battingTeam || '').toUpperCase();
+        const battingIsA = battingUpper === teamAShort.toUpperCase() || battingUpper === (match.teamA?.name || 'India').toUpperCase();
+
+        let battingProb = 50;
+        if (match.status === 'completed') {
+          const w = (match.winner || '').toLowerCase();
+          battingProb = w.includes('tie') ? 50 : w.includes(battingUpper.toLowerCase()) ? 100 : 0;
+        } else if ((match.currentInnings || 1) === 1) {
+          const parRuns = (legalBalls / maxBalls) * 168;
+          battingProb = clamp(Math.round(52 + (runs - parRuns) * 0.45 - wickets * 3.8), 10, 90);
+        } else {
+          const target = match.target || 168;
+          const runsNeeded = Math.max(0, target - runs);
+          const ballsLeft = Math.max(0, maxBalls - legalBalls);
+          if (runsNeeded === 0) battingProb = 100;
+          else if (ballsLeft === 0 || wickets >= 10) battingProb = 0;
+          else {
+            const rrr = (runsNeeded / ballsLeft) * 6;
+            battingProb = clamp(Math.round(45 + (8.5 - rrr) * 5.2 + (10 - wickets) * 1.0), 3, 97);
+          }
+        }
+        const indPct = battingIsA ? battingProb : 100 - battingProb;
+        const ausPct = 100 - indPct;
+        return {
+          answer: `Win Probability: ${match.teamA?.name || 'India'} (${teamAShort}) ${indPct}% — ${match.teamB?.name || 'Australia'} (${teamBShort}) ${ausPct}%.`,
+          grounded: true,
+        };
+      }
+
       // Check if the question is cricket/match-related; if so, answer using grounded live match context + AI
       const isMatchRelated =
         /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|rohit|virat|kohli|sharma|gill|starc|bumrah|cummins|pandya|rahul|yadav|jadeja|siraj|head|marsh|smith|maxwell|stoinis|zampa|hazlewood)\b/.test(
