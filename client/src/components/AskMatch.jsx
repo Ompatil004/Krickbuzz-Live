@@ -43,11 +43,23 @@ export default function AskMatch({ matchId = 'demo' }) {
   return (
     <section
       aria-label="Ask the Match"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="kb-card rounded-2xl p-4 sm:p-5"
     >
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-        <Sparkles className="w-4 h-4 text-emerald-400" />
-        <h2 className="text-base font-semibold text-slate-100">Ask the Match</h2>
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/images/ai-mascot.jpg"
+            alt="Ask Match AI Mascot"
+            className="w-10 h-10 rounded-xl object-cover border border-emerald-400/30 shrink-0"
+          />
+          <div>
+            <h2 className="text-base font-semibold text-white">Ask the Match</h2>
+            <p className="text-[11px] text-[#A8B3C2]">Ask me anything about this match</p>
+          </div>
+        </div>
+        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#00E676] border border-emerald-400/30">
+          Live AI
+        </span>
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">

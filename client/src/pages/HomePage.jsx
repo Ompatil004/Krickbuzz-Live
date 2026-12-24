@@ -50,6 +50,16 @@ export default function HomePage() {
   const tabRefs = useRef({});
 
   useEffect(() => {
+    const onSelectTab = (e) => {
+      if (e.detail && TABS.some((t) => t.id === e.detail)) {
+        setActiveTab(e.detail);
+      }
+    };
+    window.addEventListener('kb:select-tab', onSelectTab);
+    return () => window.removeEventListener('kb:select-tab', onSelectTab);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     let retryTimer = null;
     setLoading(true);
@@ -250,10 +260,10 @@ export default function HomePage() {
                   tabRefs.current[nextTab.id]?.focus();
                 }
               }}
-              className={`shrink-0 px-3.5 py-2 rounded-t-lg text-xs sm:text-sm font-semibold border-b-2 transition focus:outline-none focus:ring-2 focus:ring-blue-400 ${
+              className={`shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#00E676] ${
                 isSelected
-                  ? 'border-blue-500 text-blue-400 bg-slate-900/60'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#00E676] text-[#05120B] shadow-[0_0_16px_rgba(0,230,118,0.28)]'
+                  : 'bg-[#0B141D] text-[#A8B3C2] border border-white/[0.08] hover:text-white hover:border-white/20'
               }`}
             >
               {tab.label}
