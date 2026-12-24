@@ -57,7 +57,19 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
       : null;
 
   const latestBall = recentBalls[recentBalls.length - 1];
-  const lastSix = recentBalls.slice(-6);
+  const currentInningsBalls = recentBalls.filter(
+    (b) =>
+      (!match.matchCycleId || !b.matchCycleId || b.matchCycleId === match.matchCycleId) &&
+      (b.innings ?? currentInnings) === currentInnings
+  );
+  const activeOverIndex = Math.floor((sb.legalBalls || 0) / 6);
+  const ballsInActiveOver = currentInningsBalls.filter((b) => b.over === activeOverIndex);
+  const lastSix =
+    ballsInActiveOver.length > 0
+      ? ballsInActiveOver
+      : activeOverIndex > 0
+      ? currentInningsBalls.filter((b) => b.over === activeOverIndex - 1)
+      : [];
 
   return (
     <section
@@ -240,7 +252,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
             {lastSix.map((ball) => (
               <span
                 key={ball.seq}
-                className={`inline-flex items-center justify-center min-w-[2rem] h-7 px-2 rounded-md border text-xs font-semibold ${getBallPillStyle(
+                className={`inline-flex items-center justify-center w-8 h-8 rounded-full border text-xs font-bold shrink-0 ${getBallPillStyle(
                   ball
                 )}`}
                 title={`Over ${ball.over}.${ball.ballInOver}`}

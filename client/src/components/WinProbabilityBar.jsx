@@ -72,7 +72,7 @@ export function calculateWinProbability(match) {
     : { teamA: 100 - battingProb, teamB: battingProb };
 }
 
-export default function WinProbabilityBar({ match }) {
+export default function WinProbabilityBar({ match, balls = [] }) {
   if (!match) return null;
 
   const teamAShort = match.teamA?.shortName || 'IND';
@@ -80,9 +80,49 @@ export default function WinProbabilityBar({ match }) {
   const { teamA, teamB } = calculateWinProbability(match);
   const leadingTeam = teamA >= teamB ? teamAShort : teamBShort;
   const leadingPct = Math.max(teamA, teamB);
-  const radius = 32;
+  const radius = 52;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (teamA / 100) * circumference;
+  const arcFraction = 0.72; // 260-degree broadcast arc
+  const arcLength = circumference * arcFraction;
+  const filledLength = arcLength * (teamA / 100);
+
+  // Build real over-by-over probability trend from actual current-cycle deliveries
+  const cycleBalls = balls.filter(
+    (b) => !match.matchCycleId || !b.matchCycleId || b.matchCycleId === match.matchCycleId
+  );
+  const currentInnings = match.currentInnings || 1;
+  const innBalls = cycleBalls
+    .filter((b) => (b.innings ?? currentInnings) === currentInnings)
+    .sort((a, b) => a.seq - b.seq);
+
+  const trendPoints = [50];
+  let cumRuns = 0;
+  let cumWickets = 0;
+  let cumLegal = 0;
+  for (let i = 0; i < innBalls.length; i += 1) {
+    const b = innBalls[i];
+    cumRuns += b.totalRuns || 0;
+    if (b.wicket) cumWickets += 1;
+    if (!b.extraType || b.extraType === 'bye' || b.extraType === 'legbye') {
+      cumLegal += 1;
+    }
+    if (cumLegal > 0 && (cumLegal % 6 === 0 || i === innBalls.length - 1)) {
+      const snap = calculateWinProbability({
+        ...match,
+        status: 'live',
+        scoreboard: { runs: cumRuns, wickets: cumWickets, legalBalls: cumLegal },
+      });
+      trendPoints.push(snap.teamA);
+    }
+  }
+  if (trendPoints.length === 1) trendPoints.push(teamA);
+
+  const w = 240;
+  const h = 44;
+  const stepX = trendPoints.length > 1 ? w / (trendPoints.length - 1) : w;
+  const coords = trendPoints.map((pt, idx) => `${(idx * stepX).toFixed(1)},${(h - (pt / 100) * h).toFixed(1)}`);
+  const linePath = `M ${coords.join(' L ')}`;
+  const areaPath = `${linePath} L ${w},${h} L 0,${h} Z`;
 
   return (
     <section
@@ -94,33 +134,48 @@ export default function WinProbabilityBar({ match }) {
         <span className="text-[11px] text-[#A8B3C2]">Live</span>
       </div>
 
-      <div className="flex items-center justify-center gap-4 py-1">
-        <svg width="108" height="108" viewBox="0 0 80 80" className="-rotate-90 shrink-0" aria-hidden="true">
-          <circle
-            cx="40"
-            cy="40"
-            r={radius}
-            fill="none"
-            stroke="#f59e0b"
-            strokeWidth="7"
-            strokeOpacity="0.35"
-          />
-          <circle
-            cx="40"
-            cy="40"
-            r={radius}
-            fill="none"
-            stroke="#00E676"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={strokeDashoffset}
-            className="transition-all duration-500"
-          />
-        </svg>
-        <div>
-          <div className="text-2xl font-extrabold text-white leading-tight">{leadingPct}%</div>
-          <div className="text-xs font-semibold text-[#00E676]">{leadingTeam} Win</div>
+      <div className="flex items-center justify-between gap-2 py-1">
+        <div className="text-left shrink-0">
+          <div className="text-sm font-bold text-[#00E676]">{teamA}%</div>
+          <div className="text-[11px] font-semibold text-[#A8B3C2]">{teamAShort}</div>
+        </div>
+
+        <div className="relative flex items-center justify-center">
+          <svg width="136" height="116" viewBox="0 0 136 124" aria-hidden="true">
+            <g transform="rotate(140 68 64)">
+              <circle
+                cx="68"
+                cy="64"
+                r={radius}
+                fill="none"
+                stroke="#f59e0b"
+                strokeOpacity="0.35"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={`${arcLength} ${circumference}`}
+              />
+              <circle
+                cx="68"
+                cy="64"
+                r={radius}
+                fill="none"
+                stroke="#00E676"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={`${filledLength} ${circumference}`}
+                className="transition-all duration-500 drop-shadow-[0_0_8px_rgba(0,230,118,0.5)]"
+              />
+            </g>
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pt-1">
+            <div className="text-2xl font-extrabold text-white leading-none">{leadingPct}%</div>
+            <div className="text-[11px] font-semibold text-[#00E676] mt-1">{leadingTeam} Win</div>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <div className="text-sm font-bold text-amber-300">{teamB}%</div>
+          <div className="text-[11px] font-semibold text-[#A8B3C2]">{teamBShort}</div>
         </div>
       </div>
 
@@ -143,6 +198,25 @@ export default function WinProbabilityBar({ match }) {
             style={{ width: `${teamB}%` }}
           />
         </div>
+      </div>
+
+      {/* Over-by-Over Momentum Sparkline */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="w-full h-11 overflow-visible"
+          aria-label="Win probability trend"
+        >
+          <defs>
+            <linearGradient id="kbWinGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#00E676" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#00E676" stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+          <line x1="0" y1={h / 2} x2={w} y2={h / 2} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+          <path d={areaPath} fill="url(#kbWinGrad)" />
+          <path d={linePath} fill="none" stroke="#00E676" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </div>
     </section>
   );

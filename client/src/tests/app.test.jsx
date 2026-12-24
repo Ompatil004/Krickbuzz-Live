@@ -96,7 +96,8 @@ describe('Krikbuzz Live Frontend', () => {
     });
     expect(screen.getByText('(0.2 ov)')).toBeInTheDocument();
     expect(screen.getByText('Fan One')).toBeInTheDocument();
-    expect(screen.getByText(/Ov 0\.1 • M\. Starc to V\. Kohli/)).toBeInTheDocument();
+    expect(screen.getByText('0.1 ov')).toBeInTheDocument();
+    expect(screen.getByText('M. Starc to V. Kohli')).toBeInTheDocument();
   });
 
   it('handles live ball, duplicate prevention, and commentary:update over WebSocket', async () => {

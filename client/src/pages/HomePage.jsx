@@ -224,7 +224,7 @@ export default function HomePage() {
           />
         </div>
         <div className="xl:col-span-1">
-          <WinProbabilityBar match={match} />
+          <WinProbabilityBar match={match} balls={balls} />
         </div>
       </div>
 
@@ -290,7 +290,7 @@ export default function HomePage() {
       {activeTab === 'live' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           <div className="lg:col-span-2 space-y-4 sm:space-y-6">
-            <BallFeed balls={balls} loading={false} error="" pageSize={10} />
+            <BallFeed balls={balls} loading={false} error="" pageSize={10} matchCycleId={match?.matchCycleId} />
             <AskMatch matchId={MATCH_ID} />
           </div>
           <div className="space-y-4 sm:space-y-6">
@@ -319,7 +319,7 @@ export default function HomePage() {
 
       {activeTab === 'scorecard' && <ScorecardTab match={match} />}
       {activeTab === 'commentary' && (
-        <BallFeed balls={balls} loading={false} error="" pageSize={20} />
+        <BallFeed balls={balls} loading={false} error="" pageSize={20} matchCycleId={match?.matchCycleId} />
       )}
       {activeTab === 'squads' && <SquadsTab match={match} />}
       {activeTab === 'predictions' && (

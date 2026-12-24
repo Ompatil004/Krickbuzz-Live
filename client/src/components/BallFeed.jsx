@@ -22,9 +22,97 @@ function getBadge(ball) {
   };
 }
 
-export default function BallFeed({ balls = [], loading, error, pageSize = 15 }) {
+function pickVariant(variants, seq = 0) {
+  return variants[Math.abs(seq) % variants.length];
+}
+
+function formatFallbackCommentary(ball) {
+  const seq = ball.seq || 0;
+  if (ball.wicket) {
+    return pickVariant(
+      [
+        `WICKET! ${ball.batter} departs (${ball.wicketType || 'out'}) off ${ball.bowler}.`,
+        `OUT! ${ball.bowler} strikes — ${ball.batter} has to walk back (${ball.wicketType || 'out'}).`,
+        `Big breakthrough! ${ball.bowler} removes ${ball.batter} (${ball.wicketType || 'out'}).`,
+      ],
+      seq
+    );
+  }
+  if (ball.extraType === 'wide') {
+    return pickVariant(
+      [
+        `Wide ball from ${ball.bowler}. Extra run added.`,
+        `Straying down the leg side by ${ball.bowler}, called wide.`,
+      ],
+      seq
+    );
+  }
+  if (ball.extraType === 'noball') {
+    return `No-ball! ${ball.bowler} oversteps, ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} added.`;
+  }
+  if (ball.batterRuns === 6) {
+    return pickVariant(
+      [
+        `SIX! Massive hit by ${ball.batter} off ${ball.bowler}!`,
+        `MAXIMUM! ${ball.batter} launches ${ball.bowler} over the ropes!`,
+        `BOOM! Clean strike from ${ball.batter} — sails into the stands for 6!`,
+      ],
+      seq
+    );
+  }
+  if (ball.batterRuns === 4) {
+    return pickVariant(
+      [
+        `FOUR! Crisp boundary by ${ball.batter} off ${ball.bowler}.`,
+        `FOUR! ${ball.batter} picks it up with a classic drive to the fence.`,
+        `SHOT! ${ball.batter} threads the gap for a boundary off ${ball.bowler}.`,
+      ],
+      seq
+    );
+  }
+  if (ball.totalRuns === 0) {
+    return pickVariant(
+      [
+        `Dot ball. Tight bowling from ${ball.bowler} to ${ball.batter}.`,
+        `No run. ${ball.batter} defends solidly off ${ball.bowler}.`,
+        `Smart bowling by ${ball.bowler}, keeps ${ball.batter} quiet.`,
+        `Play and a miss! Good delivery from ${ball.bowler}.`,
+      ],
+      seq
+    );
+  }
+  if (ball.totalRuns === 1) {
+    return pickVariant(
+      [
+        `Single. Good running between the wickets by ${ball.batter}.`,
+        `Tucked away to mid-wicket for a quick single by ${ball.batter}.`,
+        `${ball.batter} rotates the strike with a smart single off ${ball.bowler}.`,
+        `Pushed into the gap for one by ${ball.batter}.`,
+      ],
+      seq
+    );
+  }
+  if (ball.totalRuns === 2) {
+    return pickVariant(
+      [
+        `Two runs! ${ball.batter} places it into the gap.`,
+        `Good hustle! ${ball.batter} comes back for a comfortable two.`,
+      ],
+      seq
+    );
+  }
+  if (ball.totalRuns === 3) {
+    return `Three runs! Great hustle between the wickets by ${ball.batter}.`;
+  }
+  return `${ball.totalRuns} runs scored by ${ball.batter}.`;
+}
+
+export default function BallFeed({ balls = [], loading, error, pageSize = 15, matchCycleId }) {
   const [visibleCount, setVisibleCount] = useState(pageSize);
-  const ordered = [...balls].sort((a, b) => b.seq - a.seq);
+  const scopedBalls = matchCycleId
+    ? balls.filter((b) => !b.matchCycleId || b.matchCycleId === matchCycleId)
+    : balls;
+  const ordered = [...scopedBalls].sort((a, b) => b.seq - a.seq);
   const visible = ordered.slice(0, visibleCount);
   const hasMore = ordered.length > visibleCount;
 
@@ -33,10 +121,16 @@ export default function BallFeed({ balls = [], loading, error, pageSize = 15 }) 
       aria-label="Ball-by-ball Commentary"
       className="kb-card rounded-2xl p-4 sm:p-5"
     >
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 className="text-base font-semibold text-slate-100">Ball-by-Ball</h2>
-        <span className="text-xs text-slate-400">
-          Showing {visible.length} of {balls.length} deliveries
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-base font-semibold text-white">Ball-by-Ball Commentary</h2>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#00E676]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
+            Live
+          </span>
+        </div>
+        <span className="text-xs text-[#A8B3C2]">
+          Showing {visible.length} of {ordered.length} deliveries
         </span>
       </div>
 
@@ -56,33 +150,39 @@ export default function BallFeed({ balls = [], loading, error, pageSize = 15 }) 
 
       {!loading && !error && visible.length > 0 && (
         <>
-          <ul className="mt-3 space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
-            {visible.map((ball) => {
+          <ul className="mt-4 ml-2 border-l border-white/10 pl-4 space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+            {visible.map((ball, idx) => {
               const badge = getBadge(ball);
+              const isLatest = idx === 0;
               return (
                 <li
                   key={ball.seq}
-                  className="rounded-lg border border-slate-800/90 bg-slate-950/60 p-3 flex items-start gap-3"
+                  className={`relative rounded-xl px-3 py-2.5 flex items-start gap-3 transition ${
+                    isLatest
+                      ? 'bg-emerald-500/[0.08] border border-emerald-500/25'
+                      : 'hover:bg-white/[0.03]'
+                  }`}
                 >
                   <span
-                    className={`shrink-0 inline-flex items-center justify-center min-w-[2.25rem] h-8 px-2 rounded-md border text-xs font-bold ${badge.cls}`}
+                    className={`absolute -left-[21px] top-4 w-2.5 h-2.5 rounded-full border-2 border-[#0B141D] ${
+                      isLatest ? 'bg-[#00E676]' : 'bg-slate-600'
+                    }`}
+                  />
+                  <span className="text-xs font-semibold text-[#A8B3C2] tabular-nums w-12 shrink-0 pt-1">
+                    {ball.over}.{ball.ballInOver} ov
+                  </span>
+                  <span
+                    className={`shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border text-[11px] font-bold ${badge.cls}`}
                   >
                     {badge.label}
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                      <span className="font-semibold text-slate-200">
-                        Ov {ball.over}.{ball.ballInOver} • {ball.bowler} to {ball.batter}
-                      </span>
-                      <span>#{ball.seq}</span>
+                    <div className="text-xs font-semibold text-white">
+                      {ball.bowler} to {ball.batter}
                     </div>
-                    <p className="mt-1 text-sm text-slate-300">
-                      {ball.commentary
-                        ? ball.commentary
-                        : ball.wicket
-                          ? `WICKET! ${ball.batter} is out (${ball.wicketType || 'out'}).`
-                          : `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} scored.`}
+                    <p className="mt-0.5 text-xs sm:text-sm text-[#A8B3C2]">
+                      {ball.commentary || formatFallbackCommentary(ball)}
                     </p>
                   </div>
                 </li>
