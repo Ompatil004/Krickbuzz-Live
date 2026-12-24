@@ -1,4 +1,5 @@
 import { Wifi, WifiOff, RefreshCw } from 'lucide-react';
+import LiveStats from './LiveStats';
 import WinProbabilityBar from './WinProbabilityBar';
 
 function getBallPillStyle(ball) {
@@ -205,6 +206,10 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
             <span className="font-medium">{latestBall.batter} • {latestBall.bowler}</span>
           </div>
         )}
+      </div>
+
+      <div className="mt-4">
+        <LiveStats match={match} />
       </div>
 
       {lastSix.length > 0 && (
