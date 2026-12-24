@@ -1,5 +1,6 @@
 import { Wifi, WifiOff, RefreshCw } from 'lucide-react';
 import LiveStats from './LiveStats';
+import { calculateWinProbability } from './WinProbabilityBar';
 import WinProbabilityBar from './WinProbabilityBar';
 
 function getBallPillStyle(ball) {
@@ -327,6 +328,36 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           </div>
         </div>
       )}
+
+      {/* Compact Win Probability Line */}
+      {(() => {
+        const { teamA, teamB } = calculateWinProbability(match);
+        return (
+          <div className="mt-3 pt-2.5 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+              <span className="text-[#00E676]">
+                {teamAShort} <span className="text-white">{teamA}%</span>
+              </span>
+              <span className="uppercase tracking-wider text-[#A8B3C2] text-[10px]">
+                Win Probability
+              </span>
+              <span className="text-amber-300">
+                <span className="text-white">{teamB}%</span> {teamBShort}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden flex">
+              <div
+                className="h-full bg-gradient-to-r from-[#00C853] to-[#00E676] transition-all duration-500"
+                style={{ width: `${teamA}%` }}
+              />
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 to-amber-500 transition-all duration-500"
+                style={{ width: `${teamB}%` }}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Overs Progress Bar */}
       <div className="mt-4 pt-3 border-t border-white/[0.08] flex items-center gap-3">

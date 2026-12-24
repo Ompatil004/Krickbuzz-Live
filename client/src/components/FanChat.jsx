@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import { sendChatMessageApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { getUserAvatar } from '../utils/avatars';
 
 const MAX_LENGTH = 500;
 
@@ -67,14 +68,17 @@ export default function FanChat({
   return (
     <section
       aria-label="Fan Chat"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 flex flex-col"
+      className="kb-card rounded-2xl p-4 sm:p-5 flex flex-col h-full"
     >
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
         <div className="flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-emerald-400" />
-          <h2 className="text-base font-semibold text-slate-100">Fan Chat</h2>
+          <MessageSquare className="w-4 h-4 text-[#00E676]" />
+          <h2 className="text-base font-bold text-white">Fan Chat</h2>
         </div>
-        <span className="text-xs text-slate-400">AI Moderated</span>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#00E676] border border-emerald-400/30">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
+          Live
+        </span>
       </div>
 
       <div className="mt-3 flex-1 min-h-[200px] max-h-[280px] overflow-y-auto space-y-2 pr-1">
@@ -97,7 +101,12 @@ export default function FanChat({
               className="rounded-lg bg-slate-950/60 border border-slate-800/80 px-3 py-2 text-sm"
             >
               <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-                <span className="font-semibold text-emerald-400">{msg.name}</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#00E676]">
+                  <span className="w-5 h-5 rounded-full bg-white/[0.08] inline-flex items-center justify-center text-[11px]">
+                    {getUserAvatar(msg.name)}
+                  </span>
+                  {msg.name}
+                </span>
                 {msg.createdAt && (
                   <span>
                     {new Date(msg.createdAt).toLocaleTimeString([], {

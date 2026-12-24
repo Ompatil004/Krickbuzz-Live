@@ -10,7 +10,6 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import Scoreboard from '../components/Scoreboard';
-import WinProbabilityBar from '../components/WinProbabilityBar';
 import ScorecardTab from '../components/ScorecardTab';
 import SquadsTab from '../components/SquadsTab';
 import BallFeed from '../components/BallFeed';
@@ -53,6 +52,7 @@ export default function HomePage() {
     const onSelectTab = (e) => {
       if (e.detail && TABS.some((t) => t.id === e.detail)) {
         setActiveTab(e.detail);
+        tabRefs.current[e.detail]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     };
     window.addEventListener('kb:select-tab', onSelectTab);
@@ -224,7 +224,14 @@ export default function HomePage() {
           />
         </div>
         <div className="xl:col-span-1">
-          <WinProbabilityBar match={match} balls={balls} />
+          <FanChat
+            matchId={MATCH_ID}
+            messages={chatMessages}
+            loading={false}
+            error=""
+            onMessageSent={handleChatMessage}
+            onOpenAuth={openAuthModal}
+          />
         </div>
       </div>
 
@@ -305,14 +312,6 @@ export default function HomePage() {
               onOpenAuth={openAuthModal}
             />
             <Leaderboard entries={leaderboard} loading={false} error="" />
-            <FanChat
-              matchId={MATCH_ID}
-              messages={chatMessages}
-              loading={false}
-              error=""
-              onMessageSent={handleChatMessage}
-              onOpenAuth={openAuthModal}
-            />
           </div>
         </div>
       )}
