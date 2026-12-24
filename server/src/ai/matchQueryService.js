@@ -236,7 +236,32 @@ export async function executeMatchQuery(matchId, question) {
 
     default: {
       const qLower = question.toLowerCase();
-      if (/\bplaying\b|\bxi\b|\bsquad\b/.test(qLower) && match?.squads) {
+      const firstNameAliases = {
+        virat: 'kohli',
+        rohit: 'sharma',
+        shubman: 'gill',
+        suryakumar: 'yadav',
+        surya: 'yadav',
+        hardik: 'pandya',
+        jasprit: 'bumrah',
+        ravindra: 'jadeja',
+        kuldeep: 'yadav',
+        travis: 'head',
+        glenn: 'maxwell',
+        pat: 'cummins',
+        adam: 'zampa',
+        josh: 'hazlewood',
+        steve: 'smith',
+        marcus: 'stoinis',
+      };
+      let normalizedQ = qLower;
+      for (const [alias, surname] of Object.entries(firstNameAliases)) {
+        if (normalizedQ.includes(alias) && !normalizedQ.includes(surname)) {
+          normalizedQ += ` ${surname}`;
+        }
+      }
+
+      if (/\bplaying\b|\bxi\b|\bsquad\b/.test(normalizedQ) && match?.squads) {
         const allPlayers = [
           ...(match.squads.IND || []).map((p) => ({ ...p, teamName: match.teamA?.name || 'India' })),
           ...(match.squads.AUS || []).map((p) => ({ ...p, teamName: match.teamB?.name || 'Australia' })),
@@ -244,7 +269,7 @@ export async function executeMatchQuery(matchId, question) {
         const matched = allPlayers.find((p) => {
           const nameLower = (p.name || '').toLowerCase();
           const parts = nameLower.replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
-          return parts.some((part) => qLower.includes(part));
+          return parts.some((part) => normalizedQ.includes(part));
         });
         if (matched) {
           const status = matched.inPlayingXI === false ? 'on the bench' : 'in the Playing XI';
@@ -252,6 +277,22 @@ export async function executeMatchQuery(matchId, question) {
             answer: `Yes, ${matched.name} is ${status} for ${matched.teamName} in this match.`,
             grounded: true,
           };
+        }
+      }
+
+      // Direct player stats lookup from inningsStats if a player name is mentioned
+      if (Array.isArray(match.inningsStats)) {
+        for (const inn of match.inningsStats) {
+          const batMatch = (inn.batting || []).find((b) => {
+            const parts = (b.name || '').toLowerCase().replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+            return parts.some((part) => normalizedQ.includes(part));
+          });
+          if (batMatch) {
+            return {
+              answer: `${batMatch.name} (${inn.battingTeam}) scored ${batMatch.runs} runs off ${batMatch.balls} balls (${batMatch.fours} fours, ${batMatch.sixes} sixes) — ${batMatch.out ? batMatch.dismissal || 'out' : 'not out'}.`,
+              grounded: true,
+            };
+          }
         }
       }
 
