@@ -7,7 +7,7 @@ import { getWsBaseUrl } from '../config/env';
  */
 export function useMatchSocket(
   matchId,
-  { initialSince = 0, onBall, onCommentary, onLeaderboard, onChatMessage } = {}
+  { initialSince = 0, enabled = true, onBall, onCommentary, onLeaderboard, onChatMessage } = {}
 ) {
   const [connectionStatus, setConnectionStatus] = useState('reconnecting');
   const lastSeqRef = useRef(initialSince);
@@ -23,6 +23,8 @@ export function useMatchSocket(
   }, [initialSince]);
 
   useEffect(() => {
+    if (!enabled || !matchId) return undefined;
+
     let ws = null;
     let reconnectTimer = null;
     let unmounted = false;
@@ -97,7 +99,7 @@ export function useMatchSocket(
         }
       }
     };
-  }, [matchId]);
+  }, [matchId, enabled]);
 
   return { connectionStatus, lastSeqRef };
 }

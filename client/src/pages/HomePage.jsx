@@ -134,10 +134,16 @@ export default function HomePage() {
     setMatch((prev) => {
       if (!prev) return prev;
       if (msg.match) {
+        if (msg.match.lastSeq && prev.lastSeq && msg.match.lastSeq < prev.lastSeq) {
+          return prev;
+        }
         return {
           ...prev,
           ...msg.match,
         };
+      }
+      if (prev.lastSeq && incoming.seq <= prev.lastSeq) {
+        return prev;
       }
       const sb = prev.scoreboard || { runs: 0, wickets: 0, legalBalls: 0 };
       const runs = sb.runs + incoming.totalRuns;
@@ -176,10 +182,11 @@ export default function HomePage() {
     });
   }, []);
 
-  const initialSince = balls.length > 0 ? balls[balls.length - 1].seq : 0;
+  const initialSince = balls.length > 0 ? balls[balls.length - 1].seq : (match?.lastSeq || 0);
 
   const { connectionStatus } = useMatchSocket(MATCH_ID, {
     initialSince,
+    enabled: !loading && !error && Boolean(match),
     onBall: handleBall,
     onCommentary: handleCommentary,
     onLeaderboard: handleLeaderboard,
@@ -215,15 +222,15 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-5 items-stretch">
-        <div className="xl:col-span-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+        <div className="lg:col-span-2">
           <Scoreboard
             match={match}
             recentBalls={balls}
             connectionStatus={connectionStatus}
           />
         </div>
-        <div className="xl:col-span-1">
+        <div className="lg:col-span-1">
           <FanChat
             matchId={MATCH_ID}
             messages={chatMessages}

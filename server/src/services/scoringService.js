@@ -327,6 +327,7 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       );
     }
 
+    match.lastSeq = ball.seq;
     await match.save();
 
     // When the first delivery of a new over (over > 0) is persisted, score the previous over

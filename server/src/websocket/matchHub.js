@@ -1,4 +1,5 @@
 import Ball from '../models/Ball.js';
+import Match from '../models/Match.js';
 
 const MAX_REPLAY_BUFFER = 500;
 const MAX_BUFFERED_BYTES = 1024 * 1024; // 1 MB slow-consumer limit
@@ -9,6 +10,7 @@ export function formatBallMessage(ball, match = null) {
     matchId: ball.matchId,
     seq: ball.seq,
     data: {
+      matchCycleId: ball.matchCycleId || 1,
       innings: ball.innings,
       over: ball.over,
       ballInOver: ball.ballInOver,
@@ -36,6 +38,7 @@ export function formatBallMessage(ball, match = null) {
             firstInningsScore: match.firstInningsScore ?? null,
             scoreboard: match.scoreboard,
             matchCycleId: match.matchCycleId || 1,
+            lastSeq: match.lastSeq || 0,
             striker: match.striker,
             nonStriker: match.nonStriker,
             currentBowler: match.currentBowler,
@@ -103,11 +106,16 @@ class MatchHub {
     );
 
     try {
-      // Load missed historical balls while live balls are buffered in client.replayBuffer
-      const historicalBalls = await Ball.find({
+      // Load missed historical balls for the active match cycle while live balls buffer
+      const activeMatch = await Match.findOne({ matchId }).select('matchCycleId').lean();
+      const query = {
         matchId,
         seq: { $gt: since },
-      })
+      };
+      if (activeMatch?.matchCycleId) {
+        query.matchCycleId = activeMatch.matchCycleId;
+      }
+      const historicalBalls = await Ball.find(query)
         .sort({ seq: 1 })
         .lean();
 

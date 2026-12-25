@@ -85,6 +85,10 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    lastSeq: {
+      type: Number,
+      default: 0,
+    },
     toss: {
       winner: { type: String, default: null },
       decision: { type: String, enum: [null, 'bat', 'bowl'], default: null },
