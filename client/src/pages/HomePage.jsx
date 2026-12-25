@@ -74,6 +74,10 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    window.dispatchEvent(new CustomEvent('kb:tab-changed', { detail: activeTab }));
+  }, [activeTab]);
+
+  useEffect(() => {
     const onSelectTab = (e) => {
       if (e.detail && TABS.some((t) => t.id === e.detail)) {
         setActiveTab(e.detail);

@@ -15,8 +15,22 @@ const CIRCUIT_OPEN_MS = 60_000;
 let activeRequests = 0;
 const waitQueue = [];
 const requestTimestamps = [];
+const modelCooldownUntil = new Map();
 let consecutiveFailures = 0;
 let circuitOpenUntil = 0;
+
+function getGroqCandidateModels() {
+  const now = Date.now();
+  const candidates = [
+    env.GROQ_MODEL,
+    'allam-2-7b',
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-safeguard-20b',
+    'qwen/qwen3.8-27b',
+  ].filter(Boolean);
+  const unique = [...new Set(candidates)];
+  return unique.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+}
 
 function acquireSlot() {
   if (activeRequests < MAX_CONCURRENT_REQUESTS) {
@@ -100,7 +114,7 @@ export function parseGroqResponse(data) {
   return text;
 }
 
-async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
+async function callGroq({ systemPrompt, userPrompt, timeoutMs, model = env.GROQ_MODEL }) {
   const messages = [];
   if (systemPrompt) {
     messages.push({ role: 'system', content: systemPrompt });
@@ -115,7 +129,7 @@ async function callGroq({ systemPrompt, userPrompt, timeoutMs }) {
         Authorization: `Bearer ${env.GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: env.GROQ_MODEL,
+        model,
         messages,
         temperature: 0.4,
         max_tokens: 400,
@@ -145,7 +159,7 @@ async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
     ...(systemPrompt ? { systemInstruction: systemPrompt } : {}),
   });
 
-  const result = await withTimeout(model.generateContent(userPrompt), timeoutMs);
+  const result = await withTimeout(model.generateContent(userPrompt), Math.min(timeoutMs, 5000));
   const text = result?.response?.text?.()?.trim();
   if (!text) {
     throw new Error('Empty response from Gemini');
@@ -154,10 +168,10 @@ async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
 }
 
 /**
- * Reusable AI text generation (Groq primary, Gemini fallback) with:
- * - Global 5 RPM rate limiter
+ * Reusable AI text generation (Groq primary with multi-model fallback, Gemini fallback) with:
+ * - Priority-aware RPM rate limiter
  * - Serialized queue (no concurrent bursts)
- * - Circuit breaker & Retry-After / exponential backoff
+ * - Per-model 429 cooldowns & circuit breaker
  */
 export const geminiService = {
   async generateText({
@@ -184,45 +198,51 @@ export const geminiService = {
       }
 
       let lastError;
-      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-        try {
-          const text = useGroq
-            ? await callGroq({ systemPrompt, userPrompt, timeoutMs })
-            : await callGemini({ systemPrompt, userPrompt, timeoutMs });
 
-          consecutiveFailures = 0;
-          return text;
-        } catch (err) {
-          lastError = err;
-          consecutiveFailures += 1;
-
-          // If Groq failed and Gemini key is also configured, try Gemini fallback once before tripping
-          if (useGroq && hasGemini) {
-            try {
-              const fallbackText = await callGemini({ systemPrompt, userPrompt, timeoutMs });
-              consecutiveFailures = 0;
-              return fallbackText;
-            } catch (geminiErr) {
-              lastError = geminiErr;
+      if (useGroq) {
+        const models = getGroqCandidateModels();
+        for (const modelName of models) {
+          try {
+            const text = await callGroq({ systemPrompt, userPrompt, timeoutMs, model: modelName });
+            consecutiveFailures = 0;
+            return text;
+          } catch (err) {
+            lastError = err;
+            if (err.status === 429 || err.status === 404 || err.message?.includes('Empty response')) {
+              const cooldownMs = Math.max(60_000, Math.min(err.retryAfterMs || 0, 15 * 60_000));
+              modelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+              continue;
             }
           }
+        }
+      }
 
-          // Never retry on HTTP 429; open circuit breaker and respect Retry-After
-          if (err.status === 429 || consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
-            const openMs = Math.max(CIRCUIT_OPEN_MS, err.retryAfterMs || 0);
-            circuitOpenUntil = Date.now() + openMs;
-            console.warn(
-              `[AI] Circuit breaker opened for ${Math.round(openMs / 1000)}s (status=${err.status || 'error'})`
-            );
-            break;
-          }
-
-          if (attempt < MAX_RETRIES) {
-            const baseDelay = err.retryAfterMs || 500 * Math.pow(2, attempt);
-            const jitter = 0.8 + Math.random() * 0.4;
-            await sleep(Math.min(Math.round(baseDelay * jitter), 5000));
+      if (hasGemini) {
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+          try {
+            const text = await callGemini({ systemPrompt, userPrompt, timeoutMs });
+            consecutiveFailures = 0;
+            return text;
+          } catch (err) {
+            lastError = err;
+            if (err.status === 429) break;
+            if (attempt < MAX_RETRIES) {
+              await sleep(500 * Math.pow(2, attempt));
+            }
           }
         }
+      }
+
+      consecutiveFailures += 1;
+      if (
+        priority === 'high' &&
+        (lastError?.status === 429 || consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD)
+      ) {
+        const openMs = Math.min(Math.max(CIRCUIT_OPEN_MS, lastError?.retryAfterMs || 0), 120_000);
+        circuitOpenUntil = Date.now() + openMs;
+        console.warn(
+          `[AI] Circuit breaker opened for ${Math.round(openMs / 1000)}s (status=${lastError?.status || 'error'})`
+        );
       }
 
       throw lastError || new Error('AI generation failed');

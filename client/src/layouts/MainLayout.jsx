@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, Link } from 'react-router-dom';
 import {
-  Radio,
   LogOut,
   User as UserIcon,
   Home,
@@ -25,20 +24,51 @@ const NAV_ITEMS = [
   { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
 ];
 
+const SEARCH_TARGETS = [
+  { label: 'India vs Australia — Live Scoreboard', tab: 'live', keywords: 'india aus australia live score' },
+  { label: 'Full Scorecard (1st & 2nd Innings)', tab: 'scorecard', keywords: 'scorecard batting bowling extras' },
+  { label: 'Ball-by-Ball Commentary', tab: 'commentary', keywords: 'commentary over balls feed' },
+  { label: 'Squads & Playing XI (IND / AUS)', tab: 'squads', keywords: 'squads players xi virat kohli rohit sharma bumrah starc cummins' },
+  { label: 'Predict & Win / Leaderboard', tab: 'predictions', keywords: 'predict leaderboard points rank' },
+  { label: 'Ask the Match AI Assistant', tab: 'ask', keywords: 'ask ai question voice' },
+  { label: 'Live Fan Chat', tab: 'chat', keywords: 'chat fans crowd messages' },
+];
+
 export default function MainLayout() {
   const { isAuthenticated, user, logout } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('live');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState('');
+
+  useEffect(() => {
+    const onTabChanged = (e) => {
+      if (e.detail) {
+        setActiveNav(e.detail);
+      }
+    };
+    window.addEventListener('kb:tab-changed', onTabChanged);
+    return () => window.removeEventListener('kb:tab-changed', onTabChanged);
+  }, []);
 
   const handleSelectSection = (sectionId) => {
     setActiveNav(sectionId);
     setMobileMenuOpen(false);
+    setSearchOpen(false);
     window.dispatchEvent(new CustomEvent('kb:select-tab', { detail: sectionId }));
   };
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const searchMatches = normalizedSearch
+    ? SEARCH_TARGETS.filter(
+        (item) =>
+          item.label.toLowerCase().includes(normalizedSearch) ||
+          item.keywords.includes(normalizedSearch)
+      )
+    : [];
 
   return (
     <div className="min-h-screen flex bg-[#070D12] text-[#F5F7FA]">
@@ -194,19 +224,60 @@ export default function MainLayout() {
               </Link>
             </div>
 
-            <div className="hidden sm:flex items-center flex-1 max-w-md relative">
+            <form
+              className="hidden sm:flex items-center flex-1 max-w-md relative"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (searchMatches.length > 0) {
+                  handleSelectSection(searchMatches[0].tab);
+                  setSearchQuery('');
+                }
+              }}
+            >
               <Search className="w-4 h-4 text-[#A8B3C2] absolute left-3 pointer-events-none" />
               <input
                 id="header-match-search"
                 name="search"
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search matches, teams..."
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Search matches, teams, sections..."
                 aria-label="Search matches and teams"
                 className="w-full rounded-xl border border-white/[0.08] bg-[#101B25] pl-9 pr-3 py-1.5 text-xs sm:text-sm text-white placeholder-[#A8B3C2]/70 focus:outline-none focus:border-[#00E676]"
               />
-            </div>
+              {searchOpen && normalizedSearch && (
+                <div className="absolute top-full left-0 right-0 mt-1.5 rounded-xl border border-white/15 bg-[#0D151D] shadow-2xl overflow-hidden z-30">
+                  {searchMatches.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-[#A8B3C2]">
+                      No matching section or team found.
+                    </div>
+                  ) : (
+                    searchMatches.map((item) => (
+                      <button
+                        key={item.tab}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectSection(item.tab);
+                          setSearchQuery('');
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-[#00E676]/15 hover:text-[#00E676] transition flex items-center justify-between"
+                      >
+                        <span>{item.label}</span>
+                        <span className="text-[10px] uppercase tracking-wider text-[#A8B3C2]">
+                          Jump →
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </form>
 
             <div className="flex items-center gap-2.5">
               <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-xs font-semibold text-[#00E676]">

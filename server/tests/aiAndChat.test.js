@@ -606,4 +606,44 @@ describe('Every-Ball Commentary, G2 Innings Summary & G1 Multi-Instance Pub/Sub'
     await new Promise((resolve) => wssB.close(resolve));
     await new Promise((resolve) => serverB.close(resolve));
   });
+
+  it('37. Ask the Match answers cross-innings runs/wickets and unbowled squad members without false insufficient data', async () => {
+    await Match.create({
+      matchId: 'demo',
+      title: 'India vs Australia — Live Demo Match',
+      status: 'live',
+      currentInnings: 2,
+      battingTeam: 'AUS',
+      bowlingTeam: 'IND',
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+      squads: {
+        IND: [{ name: 'R. Sharma', role: 'Batter', inPlayingXI: true }],
+        AUS: [{ name: 'P. Cummins', role: 'Bowler', inPlayingXI: true }],
+      },
+      inningsStats: [
+        {
+          inningsNumber: 1,
+          battingTeam: 'IND',
+          bowlingTeam: 'AUS',
+          batting: [{ name: 'R. Sharma', runs: 48, balls: 29, fours: 5, sixes: 2 }],
+          bowling: [{ name: 'P. Cummins', overs: '4.0', runs: 31, wickets: 2 }],
+        },
+      ],
+    });
+
+    const wktsRes = await request(app)
+      .post('/api/matches/demo/ask')
+      .send({ question: 'cummins wickets' });
+    expect(wktsRes.status).toBe(200);
+    expect(wktsRes.body.answer).toContain('P. Cummins');
+    expect(wktsRes.body.answer).toContain('2 wickets');
+
+    const runsRes = await request(app)
+      .post('/api/matches/demo/ask')
+      .send({ question: 'how many runs has Sharma scored?' });
+    expect(runsRes.status).toBe(200);
+    expect(runsRes.body.answer).toContain('R. Sharma');
+    expect(runsRes.body.answer).toContain('48 runs');
+  });
 });

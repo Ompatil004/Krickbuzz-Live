@@ -159,34 +159,76 @@ export async function executeMatchQuery(matchId, question) {
 
     case 'player_runs': {
       const regex = new RegExp(escapeRegex(parsed.player), 'i');
-      const batting = currentInnStat?.batting || [];
-      const found = batting.find((b) => regex.test(b.name));
-      if (found) {
+      for (const inn of match.inningsStats || []) {
+        const found = (inn.batting || []).find((b) => regex.test(b.name));
+        if (found) {
+          return {
+            answer: `${found.name} has scored ${found.runs} runs (${found.balls} balls).`,
+            grounded: true,
+          };
+        }
+      }
+      const [agg] = await Ball.aggregate([
+        { $match: { matchId, matchCycleId: cycleId, batter: regex } },
+        { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
+      ]);
+      if (agg) {
         return {
-          answer: `${found.name} has scored ${found.runs} runs.`,
+          answer: `${agg._id} has scored ${agg.runs} runs.`,
           grounded: true,
         };
       }
-      const [agg] = await Ball.aggregate([
-        { $match: { ...cycleFilter, batter: regex } },
-        { $group: { _id: '$batter', runs: { $sum: '$batterRuns' } } },
-      ]);
-      if (!agg) return { answer: INSUFFICIENT_DATA, grounded: true };
-      return {
-        answer: `${agg._id} has scored ${agg.runs} runs.`,
-        grounded: true,
-      };
+      const allSquad = [
+        ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: 'IND' })),
+        ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: 'AUS' })),
+      ];
+      const squadPlayer = allSquad.find((p) => regex.test(p.name));
+      if (squadPlayer) {
+        return {
+          answer: `${squadPlayer.name} (${squadPlayer.teamName}) has not batted yet in this match.`,
+          grounded: true,
+        };
+      }
+      return { answer: INSUFFICIENT_DATA, grounded: true };
     }
 
     case 'bowler_wickets': {
       const regex = new RegExp(escapeRegex(parsed.player), 'i');
-      const balls = await Ball.find({ ...cycleFilter, bowler: regex }).select('bowler wicket').lean();
-      if (balls.length === 0) return { answer: INSUFFICIENT_DATA, grounded: true };
-      const wickets = balls.filter((b) => b.wicket).length;
-      return {
-        answer: `${balls[0].bowler} has taken ${wickets} wicket${wickets === 1 ? '' : 's'}.`,
-        grounded: true,
-      };
+      for (const inn of match.inningsStats || []) {
+        const bw = (inn.bowling || []).find((b) => regex.test(b.name));
+        if (bw) {
+          return {
+            answer: `${bw.name} has taken ${bw.wickets} wicket${bw.wickets === 1 ? '' : 's'} (${bw.overs} ov, ${bw.runs} runs).`,
+            grounded: true,
+          };
+        }
+      }
+      const balls = await Ball.find({
+        matchId,
+        matchCycleId: cycleId,
+        bowler: regex,
+      })
+        .select('bowler wicket wicketType')
+        .lean();
+      if (balls.length > 0) {
+        const wickets = balls.filter((b) => b.wicket && b.wicketType !== 'runout').length;
+        return {
+          answer: `${balls[0].bowler} has taken ${wickets} wicket${wickets === 1 ? '' : 's'}.`,
+          grounded: true,
+        };
+      }
+      const allSquad = [
+        ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: 'IND' })),
+        ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: 'AUS' })),
+      ];
+      const squadPlayer = allSquad.find((p) => regex.test(p.name));
+      if (squadPlayer) {
+        return {
+          answer: `${squadPlayer.name} (${squadPlayer.teamName}) has not bowled yet in this match (0 wickets).`,
+          grounded: true,
+        };
+      }
+      return { answer: INSUFFICIENT_DATA, grounded: true };
     }
 
     case 'fours': {

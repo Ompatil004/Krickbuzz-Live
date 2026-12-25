@@ -5,8 +5,9 @@ import { persistAndScoreBall } from '../services/scoringService.js';
 import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
 import { generateInningsSummary } from '../ai/inningsSummaryService.js';
+import { matchHub } from '../websocket/matchHub.js';
 
-const DEFAULT_INTERVAL_MS = 2500;
+const DEFAULT_INTERVAL_MS = 2400;
 const activeSimulators = new Map();
 const ENV_PREFIX = process.env.NODE_ENV === 'production' ? 'prod' : 'dev';
 const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
@@ -14,7 +15,11 @@ const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
 /**
  * Generates, persists, scores, and optionally broadcasts one simulated delivery.
  */
-export async function simulateSingleBall(matchId, onBallGenerated) {
+export async function simulateSingleBall(
+  matchId,
+  onBallGenerated,
+  { skipAiWhenIdle = false } = {}
+) {
   const { ball, match, endedInningsNumber } = await persistAndScoreBall(
     matchId,
     ({ over, striker, currentBowler }) =>
@@ -25,8 +30,11 @@ export async function simulateSingleBall(matchId, onBallGenerated) {
     onBallGenerated(ball, match);
   }
 
-  // Trigger AI commentary asynchronously; never block ball delivery
-  generateCommentaryForBall(ball);
+  // Trigger AI commentary asynchronously without wasting daily quota when no live clients are watching
+  const hasWatchers = matchHub.getClientCount(matchId) > 0;
+  if (!skipAiWhenIdle || process.env.NODE_ENV === 'test' || hasWatchers) {
+    generateCommentaryForBall(ball);
+  }
 
   if (endedInningsNumber && process.env.NODE_ENV !== 'test') {
     const snapshot = match.toObject ? match.toObject() : match;
@@ -89,13 +97,14 @@ export async function startSimulator(
 
   async function tick() {
     if (!state.running) return;
+    const tickStartedAt = Date.now();
 
     try {
       // Atomic distributed lease + cooldown so multiple processes never double-bowl into the same Atlas DB
       const now = new Date();
       const leaseMs = Math.max(10000, intervalMs * 4);
       const minGapMs =
-        intervalMs < 1000 ? Math.max(0, Math.floor(intervalMs * 0.7)) : intervalMs - 250;
+        intervalMs < 1000 ? Math.max(0, Math.floor(intervalMs * 0.7)) : Math.max(500, intervalMs - 900);
       const cooldownCutoff = new Date(now.getTime() - minGapMs);
 
       const ownerFilter =
@@ -135,12 +144,15 @@ export async function startSimulator(
       if (!claimed) {
         await syncExternalBalls();
         if (state.running) {
-          state.timerId = setTimeout(tick, intervalMs);
+          const delay = Math.max(150, intervalMs - (Date.now() - tickStartedAt));
+          state.timerId = setTimeout(tick, delay);
         }
         return;
       }
 
-      const { ball, match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
+      const { ball, match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated, {
+        skipAiWhenIdle: true,
+      });
       state.lastBroadcastSeq = Math.max(state.lastBroadcastSeq, ball.seq);
       if (updatedMatch.status === 'completed') {
         if (matchId === 'demo') {
@@ -199,7 +211,8 @@ export async function startSimulator(
           );
           console.log('[Simulator:demo] Match completed; starting next T20 match cycle');
           if (state.running) {
-            state.timerId = setTimeout(tick, intervalMs);
+            const delay = Math.max(150, intervalMs - (Date.now() - tickStartedAt));
+            state.timerId = setTimeout(tick, delay);
           }
           return;
         } else {
@@ -216,7 +229,8 @@ export async function startSimulator(
     }
 
     if (state.running) {
-      state.timerId = setTimeout(tick, intervalMs);
+      const delay = Math.max(150, intervalMs - (Date.now() - tickStartedAt));
+      state.timerId = setTimeout(tick, delay);
     }
   }
 
