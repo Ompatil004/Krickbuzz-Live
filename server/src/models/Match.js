@@ -117,6 +117,10 @@ const matchSchema = new mongoose.Schema(
       type: [mongoose.Schema.Types.Mixed],
       default: () => [],
     },
+    inningsSummaries: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: () => [],
+    },
   },
   {
     timestamps: true,

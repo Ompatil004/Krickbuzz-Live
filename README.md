@@ -4,11 +4,11 @@ A production-quality, real-time cricket match centre with AI commentary, live ba
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, Tailwind CSS, React Router, Axios, Lucide React
-- **Backend:** Node.js, Express.js, MongoDB (Mongoose), JWT, bcryptjs, Zod, `ws` (native WebSockets)
-- **AI:** Google Gemini API (with graceful fallback)
-- **Testing:** Vitest, Supertest
-- **Infrastructure:** Docker Compose (local MongoDB), Redis (upcoming), Vercel (frontend), Render (backend)
+- **Frontend:** React, Vite, Tailwind CSS, React Router, Axios, Lucide React, Offline PWA (`sw.js` + `manifest.webmanifest`)
+- **Backend:** Node.js, Express.js, MongoDB (Mongoose), JWT, bcryptjs, Zod, `ws` (native WebSockets), Redis (`ioredis` pub/sub)
+- **AI:** Groq (`openai/gpt-oss-20b` primary) + Google Gemini (`gemini-3.8-flash` fallback) with rate-limit prioritization & grounded deterministic fallbacks
+- **Testing:** Vitest, Supertest, MongoDB Memory Server
+- **Infrastructure:** Docker Compose (MongoDB + Redis), Vercel (frontend), Render (backend)
 
 ## Project Structure
 
@@ -188,17 +188,19 @@ Returns the authenticated user's predictions sorted by `innings` and `over`.
 #### `GET /api/matches/:id/leaderboard` (Public)
 Returns ranked fan scores (`rank`, `userId`, `name`, `points`, `correctPredictions`, `totalPredictions`).
 
-### AI Commentary, Ask the Match & Fan Chat
+### AI Commentary, Innings Highlights, Ask the Match & Fan Chat
 
-- **Gemini Configuration:** Set `GEMINI_API_KEY` and `GEMINI_MODEL` (default `gemini-3.8-flash`) in `.env`.
-- **AI Commentary:** Generated asynchronously after each ball is persisted and broadcast. Emits `{ type: "commentary:update", matchId, seq, commentary }` over WebSocket.
-- **`POST /api/matches/:id/ask`:** Grounded match Q&A backed by deterministic MongoDB queries (e.g. top scorer, score, wickets, run rate, fours, sixes, over runs).
-- **`POST /api/matches/:id/chat`** (Fan only, JWT required): Rate-limited to 5 messages per 10 seconds per user per match (`429`). Moderated by Gemini (`422` if blocked, `503` if moderation unavailable). Broadcasts `{ type: "chat:message", matchId, data }` over WebSocket.
+- **LLM Configuration:** Set `GROQ_API_KEY` (primary, `GROQ_MODEL`) and/or `GEMINI_API_KEY` (`GEMINI_MODEL`) in `.env`. Set `REDIS_URL` to enable horizontal WebSocket scaling across instances.
+- **AI Commentary (Every Ball):** Generated asynchronously for each delivery from factual ball payload only without blocking the live feed. Emits `{ type: "commentary:update", matchId, seq, commentary }` over WebSocket.
+- **AI Innings Summary (G2):** Generates 3 grounded highlights when an innings concludes and emits `{ type: "innings:summary", matchId, data }` over WebSocket.
+- **`POST /api/matches/:id/ask`:** Grounded match Q&A backed by deterministic MongoDB queries plus strict live-context LLM fallback that refuses non-match or unsupported queries.
+- **`POST /api/matches/:id/chat`** (Fan only, JWT required): Rate-limited to 5 messages per 10 seconds per user per match (`429`). Moderated by AI (`422` if blocked) with deterministic spam/abuse fallback on AI outage. Broadcasts `{ type: "chat:message", matchId, data }` over WebSocket.
 - **`GET /api/matches/:id/chat`** (Public): Returns recent approved messages in chronological order.
 
-### Frontend (Phase 6)
+### Frontend & Bonus Features
 
-- **Features:** Mobile-first live match centre for `demo` with real-time scoreboard, ball-by-ball feed + AI commentary updates, over predictions (`0-5`, `6-10`, `11+`), live leaderboard, AI-moderated fan chat, Ask the Match Q&A, and fan Sign In / Sign Up.
+- **Features:** Mobile-first live match centre for `demo` with real-time scoreboard, current-over balls + full commentary feed, over predictions (`0-5`, `6-10`, `11+`), live leaderboard, YouTube/Instagram-style auto-scrolling Fan Chat, Ask the Match Q&A, and fan Sign In / Sign Up.
+- **Bonus Features:** Voice "Ask the match" (Web Speech API mic input & spoken answers), Web Notifications & in-app banners for live wickets, and Offline PWA scorecard caching (`sw.js` + `manifest.webmanifest` + `localStorage` snapshot).
 - **Frontend Environment Variables:**
   - `VITE_API_URL` (default `/api` for Vite dev proxy)
   - `VITE_WS_URL` (optional; defaults to current host `ws://` or `wss://`)

@@ -1,5 +1,6 @@
 import Match from '../models/Match.js';
 import Ball from '../models/Ball.js';
+import { geminiService } from './geminiService.js';
 
 const INSUFFICIENT_DATA = "I don't have enough match data to answer that yet.";
 const UNRELATED_QUESTION = 'I can only answer questions about the current match.';
@@ -57,11 +58,22 @@ export function parseMatchIntent(question) {
     return { intent: 'overs' };
   }
 
+  const playerWicketsMatch = q.match(
+    /^([a-z.\s]+?)\s+(?:total\s+)?wickets?$/i
+  );
+  if (playerWicketsMatch) {
+    return { intent: 'bowler_wickets', player: playerWicketsMatch[1].trim() };
+  }
+
   if (/how\s+many\s+wickets|wickets\s+(?:have\s+)?fallen/.test(q)) {
     return { intent: 'wickets' };
   }
 
-  if (/current\s+score|what\s+is\s+the\s+score|score\b/.test(q)) {
+  const mentionsKnownPlayer = /\b(rohit|sharma|virat|kohli|shubman|gill|surya|suryakumar|yadav|rahul|hardik|pandya|jadeja|ravindra|bumrah|jasprit|siraj|kuldeep|axar|patel|arshdeep|head|travis|marsh|smith|steve|maxwell|glenn|inglis|stoinis|marcus|david|cummins|pat|starc|zampa|adam|hazlewood|josh|carey|green|ellis|abbott)\b/.test(
+    q
+  );
+
+  if (!mentionsKnownPlayer && /current\s+score|what\s+is\s+the\s+score|\bscore\b/.test(q)) {
     return { intent: 'score' };
   }
 
@@ -280,19 +292,60 @@ export async function executeMatchQuery(matchId, question) {
         }
       }
 
-      // Direct player stats lookup from inningsStats if a player name is mentioned
-      if (Array.isArray(match.inningsStats)) {
-        for (const inn of match.inningsStats) {
-          const batMatch = (inn.batting || []).find((b) => {
-            const parts = (b.name || '').toLowerCase().replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
-            return parts.some((part) => normalizedQ.includes(part));
-          });
-          if (batMatch) {
-            return {
-              answer: `${batMatch.name} (${inn.battingTeam}) scored ${batMatch.runs} runs off ${batMatch.balls} balls (${batMatch.fours} fours, ${batMatch.sixes} sixes) — ${batMatch.out ? batMatch.dismissal || 'out' : 'not out'}.`,
-              grounded: true,
-            };
+      // Direct player stats lookup across batting, bowling, and squad
+      if (Array.isArray(match.inningsStats) || match.squads) {
+        const matchName = (name = '') => {
+          const parts = name.toLowerCase().replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+          return parts.some((part) => normalizedQ.includes(part));
+        };
+
+        let batEntry = null;
+        let batTeam = null;
+        let bowlEntry = null;
+        let bowlTeam = null;
+
+        for (const inn of match.inningsStats || []) {
+          if (!batEntry) {
+            const b = (inn.batting || []).find((row) => matchName(row.name));
+            if (b) {
+              batEntry = b;
+              batTeam = inn.battingTeam;
+            }
           }
+          if (!bowlEntry) {
+            const bw = (inn.bowling || []).find((row) => matchName(row.name));
+            if (bw) {
+              bowlEntry = bw;
+              bowlTeam = inn.bowlingTeam;
+            }
+          }
+        }
+
+        if (batEntry || bowlEntry) {
+          const parts = [];
+          if (batEntry) {
+            parts.push(
+              `${batEntry.name} (${batTeam}) scored ${batEntry.runs} runs off ${batEntry.balls} balls (${batEntry.fours} fours, ${batEntry.sixes} sixes) — ${batEntry.out ? batEntry.dismissal || 'out' : 'not out'}`
+            );
+          }
+          if (bowlEntry) {
+            parts.push(
+              `${batEntry ? 'Bowling: ' : `${bowlEntry.name} (${bowlTeam}) has not batted yet; bowling: `}${bowlEntry.overs} overs, ${bowlEntry.runs} runs, ${bowlEntry.wickets} wicket${bowlEntry.wickets === 1 ? '' : 's'}`
+            );
+          }
+          return { answer: `${parts.join('. ')}.`, grounded: true };
+        }
+
+        const squadPlayers = [
+          ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: match.teamA?.shortName || 'IND' })),
+          ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: match.teamB?.shortName || 'AUS' })),
+        ];
+        const squadHit = squadPlayers.find((p) => matchName(p.name));
+        if (squadHit) {
+          return {
+            answer: `${squadHit.name} (${squadHit.teamName}) has not batted or bowled yet in this match.`,
+            grounded: true,
+          };
         }
       }
 
@@ -347,9 +400,32 @@ export async function executeMatchQuery(matchId, question) {
       const tossText = match.toss?.completed
         ? `${match.toss.winner} won the toss and elected to ${match.toss.decision}.`
         : 'Toss pending.';
+      const innSummaries = (match.inningsStats || []).map((inn) => {
+        const bats = (inn.batting || [])
+          .map((b) => `${b.name} ${b.runs}(${b.balls})${b.out ? '' : '*'}`)
+          .join(', ');
+        const bowls = (inn.bowling || [])
+          .map((bw) => `${bw.name} ${bw.overs}-${bw.runs}-${bw.wickets}`)
+          .join(', ');
+        return `Innings ${inn.inningsNumber} (${inn.battingTeam} vs ${inn.bowlingTeam}): Batting [${bats || 'none'}] Bowling [${bowls || 'none'}]`;
+      });
+      const squadMeta = ['IND', 'AUS']
+        .map((k) => {
+          const list = (match.squads?.[k] || []).filter((p) => p.inPlayingXI !== false);
+          if (!list.length) return '';
+          const cap = list.find((p) => p.isCaptain)?.name;
+          const wk = list.find((p) => p.isWicketKeeper)?.name;
+          return `${k} XI (${list.map((p) => p.name).join(', ')}; C: ${cap || 'N/A'}, WK: ${wk || 'N/A'})`;
+        })
+        .filter(Boolean)
+        .join(' | ');
+
       const summary = [
         `Match: ${match.title} (${match.status}, Innings ${match.currentInnings || 1}).`,
         `Toss: ${tossText}`,
+        match.firstInningsScore?.runs != null && (match.currentInnings || 1) > 1
+          ? `1st Innings: ${match.firstInningsScore.runs}/${match.firstInningsScore.wickets} (${match.firstInningsScore.overs} ov).`
+          : '',
         `Batting: ${match.battingTeam} ${sb.runs ?? 0}/${sb.wickets ?? 0} (${sb.overs ?? '0.0'} ov, CRR ${sb.runRate ?? 0}).`,
         match.target ? `Target: ${match.target}.` : '',
         match.striker ? `Batters: ${match.striker}* & ${match.nonStriker || 'N/A'}. Bowler: ${match.currentBowler || 'N/A'}.` : '',
@@ -358,11 +434,18 @@ export async function executeMatchQuery(matchId, question) {
         .filter(Boolean)
         .join(' ');
 
+      const fullContext = [summary, ...innSummaries, squadMeta].filter(Boolean).join('\n');
+
+      if (/\b(toss)\b/.test(normalizedQ)) {
+        return { answer: `Toss: ${tossText}`, grounded: true };
+      }
+
       try {
-        const aiReply = await generateText(
-          `You are a concise cricket match assistant. Answer the user's question ONLY using these verified live match facts. If the question is not about cricket or this match, reply exactly: "${UNRELATED_QUESTION}"\n\nFacts: ${summary}\n\nQuestion: ${question}`,
-          { maxTokens: 120, temperature: 0.2 }
-        );
+        const aiReply = await geminiService.generateText({
+          systemPrompt: `You are a concise, accurate cricket match assistant. Answer the user's question using ONLY these live match facts below. Keep answers to 1-2 sentences. Never invent, estimate, or extrapolate any score, statistic, or player. If the provided facts do not contain enough data to answer the question, reply exactly: "I don't have enough match data to answer that yet."\n\n${fullContext}`,
+          userPrompt: question,
+          priority: 'high',
+        });
         if (aiReply && aiReply.trim()) {
           return { answer: aiReply.trim(), grounded: true };
         }

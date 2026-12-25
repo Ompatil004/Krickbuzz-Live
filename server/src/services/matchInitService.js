@@ -61,6 +61,7 @@ export async function ensureDemoMatch() {
       existing.target = null;
       existing.winner = null;
       existing.inningsStats = [];
+      existing.inningsSummaries = [];
       existing.matchCycleId = (existing.matchCycleId || 1) + 1;
       existing.scoreboard = {
         runs: 0,
@@ -116,6 +117,7 @@ export async function ensureDemoMatch() {
       existing.target = null;
       existing.winner = null;
       existing.inningsStats = [];
+      existing.inningsSummaries = [];
       existing.matchCycleId = (existing.matchCycleId || 1) + 1;
       existing.scoreboard = {
         runs: 0,
@@ -155,7 +157,7 @@ export async function ensureDemoMatch() {
       runRate: 0,
     },
     simulatorEnabled: true,
-    matchCycleId: Date.now(),
+    matchCycleId: 1,
     toss: {
       winner: 'India',
       decision: 'bat',

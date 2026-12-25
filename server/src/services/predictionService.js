@@ -35,11 +35,13 @@ export function calculatePredictionPoints(predictedBucket, actualBucket) {
  */
 async function getNextOpenOver(match) {
   const innings = match.currentInnings || 1;
+  const cycleId = match.matchCycleId || 1;
   const legalBalls = match.scoreboard?.legalBalls || 0;
   const candidateOver = Math.floor(legalBalls / 6);
 
   const hasStarted = await Ball.exists({
     matchId: match.matchId,
+    matchCycleId: cycleId,
     innings,
     over: candidateOver,
   });
@@ -69,6 +71,7 @@ export function submitPrediction({ userId, matchId, innings, over, bucket }) {
       );
     }
 
+    const cycleId = match.matchCycleId || 1;
     const nextOpenOver = await getNextOpenOver(match);
     if (over !== nextOpenOver) {
       throw createHttpError(
@@ -81,6 +84,7 @@ export function submitPrediction({ userId, matchId, innings, over, bucket }) {
       const prediction = await Prediction.create({
         userId,
         matchId,
+        matchCycleId: cycleId,
         innings,
         over,
         bucket,
@@ -112,9 +116,16 @@ export function submitPrediction({ userId, matchId, innings, over, bucket }) {
  * Idempotently scores all pending predictions for a completed over.
  * Uses atomic findOneAndUpdate(status: 'pending') to prevent duplicate points.
  */
-export async function scoreCompletedOver(matchId, innings, over) {
+export async function scoreCompletedOver(matchId, innings, over, matchCycleId = null) {
+  let cycleId = matchCycleId;
+  if (cycleId == null) {
+    const m = await Match.findOne({ matchId }).select('matchCycleId').lean();
+    cycleId = m?.matchCycleId || 1;
+  }
+
   const pending = await Prediction.find({
     matchId,
+    matchCycleId: cycleId,
     innings,
     over,
     status: 'pending',
@@ -125,7 +136,7 @@ export async function scoreCompletedOver(matchId, innings, over) {
   }
 
   const [agg] = await Ball.aggregate([
-    { $match: { matchId, innings, over } },
+    { $match: { matchId, matchCycleId: cycleId, innings, over } },
     { $group: { _id: null, totalRuns: { $sum: '$totalRuns' } } },
   ]);
 
@@ -165,22 +176,41 @@ export async function scoreCompletedOver(matchId, innings, over) {
  * (e.g., if the server restarted between over completion and scoring).
  */
 export async function recoverPendingPredictions(matchId) {
+  const match = await Match.findOne({ matchId })
+    .select('matchCycleId currentInnings status')
+    .lean();
+
   const pendingOvers = await Prediction.aggregate([
     { $match: { matchId, status: 'pending' } },
-    { $group: { _id: { innings: '$innings', over: '$over' } } },
+    {
+      $group: {
+        _id: {
+          matchCycleId: { $ifNull: ['$matchCycleId', 1] },
+          innings: '$innings',
+          over: '$over',
+        },
+      },
+    },
   ]);
 
   let totalScored = 0;
   for (const item of pendingOvers) {
-    const { innings, over } = item._id;
+    const { matchCycleId: cycleId, innings, over } = item._id;
     const nextOverStarted = await Ball.exists({
       matchId,
+      matchCycleId: cycleId,
       innings,
       over: over + 1,
     });
 
-    if (nextOverStarted) {
-      const res = await scoreCompletedOver(matchId, innings, over);
+    const cycleEnded = match && (match.matchCycleId || 1) > cycleId;
+    const inningsMoved =
+      match &&
+      (match.matchCycleId || 1) === cycleId &&
+      ((match.currentInnings || 1) > innings || match.status === 'completed');
+
+    if (nextOverStarted || cycleEnded || inningsMoved) {
+      const res = await scoreCompletedOver(matchId, innings, over, cycleId);
       totalScored += res.scoredCount;
     }
   }
@@ -189,12 +219,16 @@ export async function recoverPendingPredictions(matchId) {
 }
 
 export async function getUserPredictions(userId, matchId) {
-  const match = await Match.findOne({ matchId }).select('matchId').lean();
+  const match = await Match.findOne({ matchId }).select('matchId matchCycleId').lean();
   if (!match) {
     throw createHttpError(`Match "${matchId}" not found`, 404);
   }
 
-  return Prediction.find({ userId, matchId })
+  return Prediction.find({
+    userId,
+    matchId,
+    matchCycleId: match.matchCycleId || 1,
+  })
     .select('innings over bucket actualRuns points status createdAt -_id')
     .sort({ innings: 1, over: 1 })
     .lean();

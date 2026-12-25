@@ -19,10 +19,14 @@ export default function PredictionPanel({
   const [feedback, setFeedback] = useState({ type: null, message: '' });
 
   const innings = match?.currentInnings || 1;
+  const cycleId = match?.matchCycleId || 1;
   const legalBalls = match?.scoreboard?.legalBalls || 0;
   const candidateOver = Math.floor(legalBalls / 6);
   const candidateStarted = balls.some(
-    (b) => b.innings === innings && b.over === candidateOver
+    (b) =>
+      (!b.matchCycleId || b.matchCycleId === cycleId) &&
+      b.innings === innings &&
+      b.over === candidateOver
   );
   const targetOver = candidateStarted ? candidateOver + 1 : candidateOver;
   const displayOver = targetOver + 1;

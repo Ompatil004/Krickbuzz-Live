@@ -282,7 +282,10 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       match.target !== null &&
       match.scoreboard.runs >= match.target;
 
+    let endedInningsNumber = null;
+
     if (match.currentInnings === 1 && inningsEnded) {
+      endedInningsNumber = 1;
       match.firstInningsScore = {
         runs: match.scoreboard.runs,
         wickets: match.scoreboard.wickets,
@@ -313,6 +316,7 @@ export function persistAndScoreBall(matchId, generateBallFn) {
         `[Scoring] Match "${matchId}" Innings 1 complete. Target for ${match.battingTeam}: ${match.target}`
       );
     } else if (match.currentInnings === 2 && (targetReached || inningsEnded)) {
+      endedInningsNumber = 2;
       if (targetReached) {
         match.winner = `${match.battingTeam} won by ${10 - match.scoreboard.wickets} wickets`;
       } else if (match.target !== null && match.scoreboard.runs === match.target - 1) {
@@ -330,10 +334,12 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     match.lastSeq = ball.seq;
     await match.save();
 
+    const cycleId = ball.matchCycleId || match.matchCycleId || 1;
+
     // When the first delivery of a new over (over > 0) is persisted, score the previous over
     if (ball.over > 0 && ball.ballInOver === 1) {
       try {
-        await scoreCompletedOver(matchId, ball.innings, ball.over - 1);
+        await scoreCompletedOver(matchId, ball.innings, ball.over - 1, cycleId);
       } catch (err) {
         console.error(
           `[Scoring] Failed to score over ${ball.over - 1} for match "${matchId}":`,
@@ -342,6 +348,18 @@ export function persistAndScoreBall(matchId, generateBallFn) {
       }
     }
 
-    return { ball, match };
+    // Score the final over immediately when an innings or match completes
+    if (endedInningsNumber !== null) {
+      try {
+        await scoreCompletedOver(matchId, ball.innings, ball.over, cycleId);
+      } catch (err) {
+        console.error(
+          `[Scoring] Failed to score final over ${ball.over} for match "${matchId}":`,
+          err.message
+        );
+      }
+    }
+
+    return { ball, match, endedInningsNumber };
   });
 }

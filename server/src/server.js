@@ -8,10 +8,12 @@ import { recoverPendingPredictions } from './services/predictionService.js';
 import { recoverPendingCommentary } from './ai/commentaryService.js';
 import { attachWebSocketServer } from './websocket/websocketServer.js';
 import { matchHub } from './websocket/matchHub.js';
+import { createRedisPubSub } from './websocket/redisPubSub.js';
 import { startSimulator, stopAllSimulators } from './simulator/ballSimulator.js';
 
 let server;
 let wss;
+let redisPubSub;
 let isShuttingDown = false;
 
 async function shutdown(signal) {
@@ -21,6 +23,11 @@ async function shutdown(signal) {
   console.log(`[Server] Received ${signal}, shutting down gracefully...`);
 
   stopAllSimulators();
+
+  if (redisPubSub) {
+    matchHub.detachPubSub();
+    await redisPubSub.close();
+  }
 
   if (wss) {
     await new Promise((resolve) => wss.close(resolve));
@@ -54,7 +61,19 @@ async function startServer() {
     // 4. Create HTTP server
     server = http.createServer(app);
 
-    // 5. Attach WebSocket server
+    // 5. Optionally attach Redis pub/sub for horizontal WebSocket scaling
+    if (env.REDIS_URL) {
+      try {
+        redisPubSub = await createRedisPubSub(env.REDIS_URL, {
+          onMessage: (envelope) => matchHub.handleRemoteBroadcast(envelope),
+        });
+        matchHub.attachPubSub(redisPubSub);
+      } catch (err) {
+        console.warn(`[Redis] Unavailable (${err.message}); running local single-instance WebSocket hub`);
+      }
+    }
+
+    // 6. Attach WebSocket server
     wss = attachWebSocketServer(server);
 
     // 6. Start Express HTTP listener

@@ -1,4 +1,4 @@
-import { Wifi, WifiOff, RefreshCw } from 'lucide-react';
+import { Wifi, WifiOff, RefreshCw, Bell, BellOff } from 'lucide-react';
 import LiveStats from './LiveStats';
 import { calculateWinProbability } from './WinProbabilityBar';
 import WinProbabilityBar from './WinProbabilityBar';
@@ -21,7 +21,15 @@ function getBallPillLabel(ball) {
   return String(ball.totalRuns);
 }
 
-export default function Scoreboard({ match, recentBalls = [], connectionStatus }) {
+export default function Scoreboard({
+  match,
+  recentBalls = [],
+  connectionStatus,
+  wicketAlertsEnabled = false,
+  onToggleWicketAlerts,
+  wicketBanner = '',
+  celebrationMatch = null,
+}) {
   if (!match) return null;
 
   const sb = match.scoreboard || {
@@ -59,7 +67,8 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
 
   const latestBall = recentBalls[recentBalls.length - 1];
 
-  const winnerLower = (match.winner || '').toLowerCase();
+  const winnerMatch = celebrationMatch || (match.status === 'completed' ? match : null);
+  const winnerLower = (winnerMatch?.winner || '').toLowerCase();
   const winningShort =
     winnerLower.includes('aus') || winnerLower.includes('australia')
       ? teamBShort.toUpperCase()
@@ -69,9 +78,9 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
 
   // Compute Player of the Match from the winning team when match is completed
   let playerOfTheMatch = null;
-  if (match.status === 'completed' && Array.isArray(match.inningsStats)) {
+  if (winnerMatch && Array.isArray(winnerMatch.inningsStats)) {
     const impactMap = new Map();
-    for (const inn of match.inningsStats) {
+    for (const inn of winnerMatch.inningsStats) {
       const innBatTeam = (inn.battingTeam || '').toUpperCase();
       const innBowlTeam = (inn.bowlingTeam || '').toUpperCase();
       if (!winningShort || innBatTeam === winningShort) {
@@ -121,7 +130,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
       aria-label="Live Scoreboard"
       className="kb-stadium-card rounded-2xl p-4 sm:p-6 relative overflow-hidden"
     >
-      {match.status === 'completed' && (
+      {winnerMatch && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-20 flex justify-around items-start overflow-hidden"
@@ -158,30 +167,64 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           )}
         </div>
 
-        <div
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1 text-xs"
-          aria-live="polite"
-        >
-          {connectionStatus === 'live' && (
-            <>
-              <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-emerald-300 font-medium">Live</span>
-            </>
+        <div className="flex items-center gap-2">
+          {onToggleWicketAlerts && (
+            <button
+              type="button"
+              onClick={onToggleWicketAlerts}
+              aria-pressed={wicketAlertsEnabled}
+              aria-label={wicketAlertsEnabled ? 'Disable wicket alerts' : 'Enable wicket alerts'}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-[#00E676] ${
+                wicketAlertsEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              {wicketAlertsEnabled ? (
+                <Bell className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <BellOff className="w-3.5 h-3.5 text-slate-400" />
+              )}
+              <span className="hidden sm:inline">
+                {wicketAlertsEnabled ? 'Wicket Alerts On' : 'Wicket Alerts'}
+              </span>
+            </button>
           )}
-          {connectionStatus === 'reconnecting' && (
-            <>
-              <RefreshCw className="w-3.5 h-3.5 text-amber-400 animate-spin" />
-              <span className="text-amber-300 font-medium">Reconnecting</span>
-            </>
-          )}
-          {connectionStatus === 'disconnected' && (
-            <>
-              <WifiOff className="w-3.5 h-3.5 text-rose-400" />
-              <span className="text-rose-300 font-medium">Disconnected</span>
-            </>
-          )}
+
+          <div
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1 text-xs"
+            aria-live="polite"
+          >
+            {connectionStatus === 'live' && (
+              <>
+                <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-emerald-300 font-medium">Live</span>
+              </>
+            )}
+            {connectionStatus === 'reconnecting' && (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                <span className="text-amber-300 font-medium">Reconnecting</span>
+              </>
+            )}
+            {connectionStatus === 'disconnected' && (
+              <>
+                <WifiOff className="w-3.5 h-3.5 text-rose-400" />
+                <span className="text-rose-300 font-medium">Disconnected</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
+
+      {wicketBanner && (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 flex items-center gap-2"
+        >
+          <span>🏏 {wicketBanner}</span>
+        </div>
+      )}
 
       {/* Both Teams Cricbuzz-Style Scoreboard (first-batting team always on left, VS in center) */}
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4">
@@ -268,7 +311,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
       {/* Match Situation / Target / Winner / Run Rate */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          {match.winner ? (
+          {winnerMatch?.winner ? (
             <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center gap-2.5 rounded-xl bg-[#00E676]/15 border border-[#00E676]/40 px-3 py-1.5">
                 <img
@@ -277,7 +320,7 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
                   className="w-7 h-7 rounded-full object-cover border border-white/25"
                 />
                 <span className="text-sm sm:text-base font-extrabold text-[#00E676]">
-                  {match.winner}
+                  {winnerMatch.winner}
                 </span>
               </div>
               {playerOfTheMatch && (
@@ -374,6 +417,23 @@ export default function Scoreboard({ match, recentBalls = [], connectionStatus }
           CRR: {Number(sb.runRate || 0).toFixed(2)}
         </span>
       </div>
+
+      {Array.isArray(match.inningsSummaries) && match.inningsSummaries.length > 0 && (() => {
+        const latestSummary = match.inningsSummaries[match.inningsSummaries.length - 1];
+        if (!latestSummary?.highlights?.length) return null;
+        return (
+          <div className="mt-3 pt-3 border-t border-white/[0.08]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1.5">
+              AI Innings Highlights — {latestSummary.battingTeam} ({latestSummary.scoreText})
+            </div>
+            <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+              {latestSummary.highlights.map((hl, idx) => (
+                <li key={idx}>{hl}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
     </section>
   );
 }

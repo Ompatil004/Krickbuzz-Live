@@ -52,6 +52,33 @@ export default function ScorecardTab({ match }) {
         </div>
       ) : (
         <div className="space-y-4">
+          {(() => {
+            const summary = (match.inningsSummaries || []).find(
+              (s) => s.inningsNumber === selectedInnings
+            );
+            if (!summary || !summary.highlights?.length) return null;
+            return (
+              <div
+                aria-label="AI Innings Summary"
+                className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4"
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h3 className="text-sm font-semibold text-emerald-300">
+                    Innings Highlights ({summary.battingTeam} — {summary.scoreText})
+                  </h3>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-[#00E676]">
+                    {summary.generatedBy === 'ai' ? 'AI Summary' : 'Match Summary'}
+                  </span>
+                </div>
+                <ul className="space-y-1.5 text-xs sm:text-sm text-slate-200 list-disc pl-5">
+                  {summary.highlights.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
+
           {/* Batting Table */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 overflow-x-auto">
             <h3 className="text-sm font-semibold text-slate-100 mb-3">Batting</h3>

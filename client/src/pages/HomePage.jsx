@@ -18,8 +18,15 @@ import Leaderboard from '../components/Leaderboard';
 import FanChat from '../components/FanChat';
 import AskMatch from '../components/AskMatch';
 import CricketLoader from '../components/CricketLoader';
+import {
+  enableWicketAlerts,
+  getWicketAlertsEnabled,
+  notifyWicket,
+  setWicketAlertsEnabled as persistWicketAlertsPref,
+} from '../utils/notifications';
 
 const MATCH_ID = 'demo';
+const OFFLINE_CACHE_KEY = 'krikbuzz_offline_snapshot';
 
 const TABS = [
   { id: 'live', label: 'Live' },
@@ -44,9 +51,27 @@ export default function HomePage() {
 
   const [loading, setLoading] = useState(true);
   const [wakingUp, setWakingUp] = useState(false);
+  const [offlineFallback, setOfflineFallback] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [wicketAlertsEnabled, setWicketAlertsEnabledState] = useState(() =>
+    getWicketAlertsEnabled()
+  );
+  const [wicketBanner, setWicketBanner] = useState('');
+  const [celebrationMatch, setCelebrationMatch] = useState(null);
   const tabRefs = useRef({});
+  const initialSeqRef = useRef(0);
+  const wicketTimerRef = useRef(null);
+  const celebrationTimerRef = useRef(null);
+  const wicketAlertsRef = useRef(wicketAlertsEnabled);
+  wicketAlertsRef.current = wicketAlertsEnabled;
+
+  useEffect(() => {
+    return () => {
+      if (wicketTimerRef.current) clearTimeout(wicketTimerRef.current);
+      if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onSelectTab = (e) => {
@@ -79,14 +104,38 @@ export default function HomePage() {
         setBalls(ballsRes.balls || []);
         setLeaderboard(lbRes.leaderboard || []);
         setChatMessages(chatRes.messages || []);
+        initialSeqRef.current =
+          (ballsRes.balls || []).length > 0
+            ? ballsRes.balls[ballsRes.balls.length - 1].seq
+            : matchRes.match?.lastSeq || 0;
+        setOfflineFallback(false);
         setLoading(false);
         setWakingUp(false);
       } catch (err) {
         if (!active) return;
-        if (attempt < 2 && (!err.response || err.response.status >= 500)) {
+        const isBrowserOffline =
+          typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (!isBrowserOffline && attempt < 2 && (!err.response || err.response.status >= 500)) {
           setWakingUp(true);
           retryTimer = setTimeout(() => loadInitial(attempt + 1), 3000);
           return;
+        }
+        try {
+          const cachedRaw = localStorage.getItem(OFFLINE_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached?.match) {
+              setMatch(cached.match);
+              setBalls(cached.balls || []);
+              setLeaderboard(cached.leaderboard || []);
+              setOfflineFallback(true);
+              setLoading(false);
+              setWakingUp(false);
+              return;
+            }
+          }
+        } catch {
+          // Ignore corrupted cache
         }
         setError(err.response?.data?.error?.message || 'Failed to load match data.');
         setLoading(false);
@@ -118,6 +167,33 @@ export default function HomePage() {
     };
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (!match || offlineFallback) return;
+    try {
+      localStorage.setItem(
+        OFFLINE_CACHE_KEY,
+        JSON.stringify({
+          match,
+          balls: balls.slice(-120),
+          leaderboard: leaderboard.slice(0, 20),
+          savedAt: Date.now(),
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [match, balls, leaderboard, offlineFallback]);
+
+  const handleToggleWicketAlerts = useCallback(async () => {
+    if (wicketAlertsRef.current) {
+      persistWicketAlertsPref(false);
+      setWicketAlertsEnabledState(false);
+      return;
+    }
+    await enableWicketAlerts();
+    setWicketAlertsEnabledState(true);
+  }, []);
+
   const handleBall = useCallback((msg) => {
     if (msg.matchId && msg.matchId !== MATCH_ID) return;
     const incoming = {
@@ -126,11 +202,25 @@ export default function HomePage() {
       ...msg.data,
     };
 
+    if (msg.match?.status === 'completed') {
+      setCelebrationMatch(msg.match);
+      if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
+      celebrationTimerRef.current = setTimeout(() => setCelebrationMatch(null), 15000);
+    } else if (
+      msg.match &&
+      msg.match.status === 'live' &&
+      msg.match.scoreboard?.legalBalls <= 1 &&
+      msg.match.currentInnings === 1
+    ) {
+      // Keep celebration overlay briefly if just completed; do not dismiss immediately on ball 1
+    }
+
     setBalls((prev) => {
       if (prev.some((b) => b.seq === incoming.seq)) return prev;
       return [...prev, incoming];
     });
 
+    let updatedScoreboard = msg.match?.scoreboard || null;
     setMatch((prev) => {
       if (!prev) return prev;
       if (msg.match) {
@@ -151,12 +241,29 @@ export default function HomePage() {
       const legalBalls = sb.legalBalls + (incoming.legalDelivery ? 1 : 0);
       const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
       const runRate = legalBalls > 0 ? Number((runs / (legalBalls / 6)).toFixed(2)) : 0;
+      updatedScoreboard = { runs, wickets, legalBalls, overs, runRate };
 
       return {
         ...prev,
-        scoreboard: { runs, wickets, legalBalls, overs, runRate },
+        scoreboard: updatedScoreboard,
       };
     });
+
+    if (incoming.wicket && incoming.seq > initialSeqRef.current) {
+      initialSeqRef.current = incoming.seq;
+      if (wicketAlertsRef.current) {
+        notifyWicket(incoming, updatedScoreboard || {});
+      }
+      setWicketBanner(
+        `WICKET! ${incoming.batter || 'Batter'} (${incoming.wicketType || 'out'}) b ${
+          incoming.bowler || 'Bowler'
+        }`
+      );
+      if (wicketTimerRef.current) clearTimeout(wicketTimerRef.current);
+      wicketTimerRef.current = setTimeout(() => setWicketBanner(''), 6000);
+    } else if (incoming.seq > initialSeqRef.current) {
+      initialSeqRef.current = incoming.seq;
+    }
   }, []);
 
   const handleCommentary = useCallback((msg) => {
@@ -168,6 +275,19 @@ export default function HomePage() {
           : b
       )
     );
+  }, []);
+
+  const handleInningsSummary = useCallback((summary) => {
+    if (!summary) return;
+    setMatch((prev) => {
+      if (!prev) return prev;
+      const existing = Array.isArray(prev.inningsSummaries) ? prev.inningsSummaries : [];
+      if (existing.some((s) => s.inningsNumber === summary.inningsNumber)) return prev;
+      return {
+        ...prev,
+        inningsSummaries: [...existing, summary],
+      };
+    });
   }, []);
 
   const handleLeaderboard = useCallback((nextLeaderboard) => {
@@ -186,11 +306,12 @@ export default function HomePage() {
 
   const { connectionStatus } = useMatchSocket(MATCH_ID, {
     initialSince,
-    enabled: !loading && !error && Boolean(match),
+    enabled: !loading && !error && !offlineFallback && Boolean(match),
     onBall: handleBall,
     onCommentary: handleCommentary,
     onLeaderboard: handleLeaderboard,
     onChatMessage: handleChatMessage,
+    onInningsSummary: handleInningsSummary,
   });
 
   if (loading) {
@@ -222,12 +343,32 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {offlineFallback && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-200 flex items-center justify-between gap-2"
+        >
+          <span>Offline Mode — Showing last saved scorecard. Live updates resume when online.</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-semibold transition"
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
         <div className="lg:col-span-2">
           <Scoreboard
             match={match}
             recentBalls={balls}
-            connectionStatus={connectionStatus}
+            connectionStatus={offlineFallback ? 'disconnected' : connectionStatus}
+            wicketAlertsEnabled={wicketAlertsEnabled}
+            onToggleWicketAlerts={handleToggleWicketAlerts}
+            wicketBanner={wicketBanner}
+            celebrationMatch={celebrationMatch}
           />
         </div>
         <div className="lg:col-span-1">

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import Ball from '../models/Ball.js';
 import Match from '../models/Match.js';
 
@@ -43,16 +44,57 @@ export function formatBallMessage(ball, match = null) {
             nonStriker: match.nonStriker,
             currentBowler: match.currentBowler,
             inningsStats: match.inningsStats || [],
+            inningsSummaries: match.inningsSummaries || [],
           },
         }
       : {}),
   });
 }
 
-class MatchHub {
-  constructor() {
+export class MatchHub {
+  constructor(instanceId = crypto.randomUUID().slice(0, 8)) {
     // Map<matchId, Set<ClientState>>
     this.rooms = new Map();
+    this.instanceId = instanceId;
+    this.pubSub = null;
+  }
+
+  attachPubSub(adapter) {
+    this.pubSub = adapter;
+  }
+
+  detachPubSub() {
+    this.pubSub = null;
+  }
+
+  #publishRemote(event) {
+    if (!this.pubSub) return;
+    Promise.resolve(
+      this.pubSub.publish({
+        originInstanceId: this.instanceId,
+        event,
+      })
+    ).catch((err) => {
+      console.warn('[WS] Pub/sub publish error:', err.message);
+    });
+  }
+
+  handleRemoteBroadcast(envelope) {
+    if (!envelope || envelope.originInstanceId === this.instanceId || !envelope.event) {
+      return;
+    }
+    const ev = envelope.event;
+    if (ev.type === 'ball') {
+      this.#broadcastBallLocal(ev.ball, ev.match || null);
+    } else if (ev.type === 'leaderboard:update') {
+      this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
+    } else if (ev.type === 'commentary:update') {
+      this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
+    } else if (ev.type === 'chat:message') {
+      this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
+    } else if (ev.type === 'innings:summary') {
+      this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
+    }
   }
 
   getClientCount(matchId) {
@@ -159,9 +201,20 @@ class MatchHub {
   }
 
   /**
-   * Broadcasts a persisted ball to all clients subscribed to ball.matchId.
+   * Broadcasts a persisted ball to all clients subscribed to ball.matchId
+   * (and publishes across instances when pub/sub is attached).
    */
   broadcastBall(ball, match = null) {
+    this.#broadcastBallLocal(ball, match);
+    this.#publishRemote({
+      type: 'ball',
+      matchId: ball.matchId,
+      ball: ball?.toObject ? ball.toObject() : ball,
+      match: match?.toObject ? match.toObject() : match,
+    });
+  }
+
+  #broadcastBallLocal(ball, match = null) {
     const clients = this.rooms.get(ball.matchId);
     if (!clients || clients.size === 0) return;
 
@@ -190,18 +243,9 @@ class MatchHub {
     }
   }
 
-  /**
-   * Broadcasts a leaderboard:update event to all live clients in a match room.
-   */
-  broadcastLeaderboard(matchId, leaderboard) {
+  #broadcastRoomPayload(matchId, payload) {
     const clients = this.rooms.get(matchId);
     if (!clients || clients.size === 0) return;
-
-    const payload = JSON.stringify({
-      type: 'leaderboard:update',
-      matchId,
-      data: { leaderboard },
-    });
 
     for (const client of clients) {
       if (client.ws.readyState !== client.ws.OPEN) {
@@ -212,55 +256,59 @@ class MatchHub {
         client.ws.send(payload);
       }
     }
+  }
+
+  /**
+   * Broadcasts a leaderboard:update event to all live clients in a match room.
+   */
+  broadcastLeaderboard(matchId, leaderboard) {
+    const event = {
+      type: 'leaderboard:update',
+      matchId,
+      data: { leaderboard },
+    };
+    this.#broadcastRoomPayload(matchId, JSON.stringify(event));
+    this.#publishRemote(event);
   }
 
   /**
    * Broadcasts a commentary:update event to all live clients in a match room.
    */
   broadcastCommentary(matchId, seq, commentary) {
-    const clients = this.rooms.get(matchId);
-    if (!clients || clients.size === 0) return;
-
-    const payload = JSON.stringify({
+    const event = {
       type: 'commentary:update',
       matchId,
       seq,
       commentary,
-    });
+    };
+    this.#broadcastRoomPayload(matchId, JSON.stringify(event));
+    this.#publishRemote(event);
+  }
 
-    for (const client of clients) {
-      if (client.ws.readyState !== client.ws.OPEN) {
-        this.removeClient(client);
-        continue;
-      }
-      if (!client.replaying) {
-        client.ws.send(payload);
-      }
-    }
+  /**
+   * Broadcasts an innings:summary event (G2) when an innings completes.
+   */
+  broadcastInningsSummary(matchId, summary) {
+    const event = {
+      type: 'innings:summary',
+      matchId,
+      data: summary,
+    };
+    this.#broadcastRoomPayload(matchId, JSON.stringify(event));
+    this.#publishRemote(event);
   }
 
   /**
    * Broadcasts a chat:message event to all live clients in a match room.
    */
   broadcastChatMessage(matchId, messageData) {
-    const clients = this.rooms.get(matchId);
-    if (!clients || clients.size === 0) return;
-
-    const payload = JSON.stringify({
+    const event = {
       type: 'chat:message',
       matchId,
       data: messageData,
-    });
-
-    for (const client of clients) {
-      if (client.ws.readyState !== client.ws.OPEN) {
-        this.removeClient(client);
-        continue;
-      }
-      if (!client.replaying) {
-        client.ws.send(payload);
-      }
-    }
+    };
+    this.#broadcastRoomPayload(matchId, JSON.stringify(event));
+    this.#publishRemote(event);
   }
 
   #sendBallToClient(client, ball) {

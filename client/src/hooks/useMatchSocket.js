@@ -7,14 +7,34 @@ import { getWsBaseUrl } from '../config/env';
  */
 export function useMatchSocket(
   matchId,
-  { initialSince = 0, enabled = true, onBall, onCommentary, onLeaderboard, onChatMessage } = {}
+  {
+    initialSince = 0,
+    enabled = true,
+    onBall,
+    onCommentary,
+    onLeaderboard,
+    onChatMessage,
+    onInningsSummary,
+  } = {}
 ) {
   const [connectionStatus, setConnectionStatus] = useState('reconnecting');
   const lastSeqRef = useRef(initialSince);
   const retriesRef = useRef(0);
-  const callbacksRef = useRef({ onBall, onCommentary, onLeaderboard, onChatMessage });
+  const callbacksRef = useRef({
+    onBall,
+    onCommentary,
+    onLeaderboard,
+    onChatMessage,
+    onInningsSummary,
+  });
 
-  callbacksRef.current = { onBall, onCommentary, onLeaderboard, onChatMessage };
+  callbacksRef.current = {
+    onBall,
+    onCommentary,
+    onLeaderboard,
+    onChatMessage,
+    onInningsSummary,
+  };
 
   useEffect(() => {
     if (initialSince > lastSeqRef.current) {
@@ -58,6 +78,8 @@ export function useMatchSocket(
             callbacksRef.current.onLeaderboard?.(msg.data?.leaderboard || []);
           } else if (msg.type === 'chat:message') {
             callbacksRef.current.onChatMessage?.(msg.data);
+          } else if (msg.type === 'innings:summary') {
+            callbacksRef.current.onInningsSummary?.(msg.data);
           }
         } catch {
           // Ignore malformed frames

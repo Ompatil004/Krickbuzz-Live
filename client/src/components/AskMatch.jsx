@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Sparkles, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Send, Mic, MicOff, Volume2 } from 'lucide-react';
 import { askMatchApi } from '../services/api';
 
 const EXAMPLE_PROMPTS = [
@@ -14,6 +14,9 @@ export default function AskMatch({ matchId = 'demo' }) {
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const recognitionRef = useRef(null);
 
   async function submitQuestion(qText) {
     const trimmed = qText.trim();
@@ -38,6 +41,66 @@ export default function AskMatch({ matchId = 'demo' }) {
   function handleSubmit(e) {
     e.preventDefault();
     submitQuestion(question);
+  }
+
+  function handleVoiceToggle() {
+    setVoiceNotice('');
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      typeof window !== 'undefined' &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    if (!SpeechRecognition) {
+      setVoiceNotice(
+        'Voice input is not supported in this browser — type or tap a suggestion above.'
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => setListening(true);
+      recognition.onerror = () => {
+        setListening(false);
+        setVoiceNotice('Could not capture voice input. Please try again.');
+      };
+      recognition.onend = () => setListening(false);
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        setListening(false);
+        if (transcript) {
+          setQuestion(transcript);
+          submitQuestion(transcript);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceNotice('Unable to start voice recognition right now.');
+    }
+  }
+
+  function handleSpeakAnswer() {
+    if (typeof window === 'undefined' || !window.speechSynthesis || !answer) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(answer);
+      utterance.lang = 'en-IN';
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Ignore speech synthesis errors
+    }
   }
 
   return (
@@ -85,10 +148,24 @@ export default function AskMatch({ matchId = 'demo' }) {
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about scores, players, overs..."
+          placeholder={listening ? 'Listening...' : 'Ask about scores, players, overs...'}
           aria-label="Ask a match question"
           className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
         />
+        <button
+          type="button"
+          onClick={handleVoiceToggle}
+          disabled={loading}
+          aria-label={listening ? 'Stop voice input' : 'Ask by voice'}
+          title={listening ? 'Stop listening' : 'Ask by voice'}
+          className={`px-3 py-2 rounded-lg border text-sm transition flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+            listening
+              ? 'border-rose-400 bg-rose-500/20 text-rose-300 animate-pulse'
+              : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300'
+          }`}
+        >
+          {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+        </button>
         <button
           type="submit"
           disabled={loading || !question.trim()}
@@ -99,6 +176,11 @@ export default function AskMatch({ matchId = 'demo' }) {
         </button>
       </form>
 
+      {voiceNotice && (
+        <p role="status" className="mt-2 text-xs text-amber-300">
+          {voiceNotice}
+        </p>
+      )}
       {loading && (
         <p className="mt-3 text-xs text-slate-400">Checking match records...</p>
       )}
@@ -108,8 +190,19 @@ export default function AskMatch({ matchId = 'demo' }) {
         </p>
       )}
       {answer && !loading && (
-        <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/80 p-3 text-sm text-slate-200">
-          {answer}
+        <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/80 p-3 text-sm text-slate-200 flex items-start justify-between gap-2">
+          <span>{answer}</span>
+          {typeof window !== 'undefined' && 'speechSynthesis' in window && (
+            <button
+              type="button"
+              onClick={handleSpeakAnswer}
+              aria-label="Read answer aloud"
+              title="Read answer aloud"
+              className="shrink-0 p-1 rounded text-slate-400 hover:text-emerald-300 transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            >
+              <Volume2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
     </section>

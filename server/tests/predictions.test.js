@@ -523,4 +523,57 @@ describe('WebSocket Leaderboard Events & Concurrency', () => {
 
     expect(s1.scoredCount + s2.scoredCount).toBe(1);
   });
+
+  it('34. Scopes over lock, uniqueness, and scoring by matchCycleId across looping cycles', async () => {
+    await ensureDemoMatch();
+    const { user, token } = await signupFan('Cycle Fan', 'cycle@example.com');
+
+    // Cycle 1: user predicts over 0 and over 0 is played with 4 runs (0-5)
+    const c1Pred = await request(app)
+      .post('/api/matches/demo/predictions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ innings: 1, over: 0, bucket: '0-5' });
+    expect(c1Pred.status).toBe(201);
+
+    for (let i = 0; i < 6; i++) {
+      await persistAndScoreBall('demo', legalBall(i === 0 ? 4 : 0));
+    }
+    await persistAndScoreBall('demo', legalBall(0)); // start over 1 -> scores Cycle 1 over 0
+
+    // Transition demo match to Cycle 2 while preserving Cycle 1 balls in DB
+    await Match.updateOne(
+      { matchId: 'demo' },
+      {
+        $set: {
+          matchCycleId: 2,
+          status: 'live',
+          currentInnings: 1,
+          scoreboard: { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 },
+        },
+      }
+    );
+
+    // Cycle 2 over 0 must be open and allow the same user to predict over 0 again
+    const c2Pred = await request(app)
+      .post('/api/matches/demo/predictions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ innings: 1, over: 0, bucket: '11+' });
+    expect(c2Pred.status).toBe(201);
+
+    // Play 6 deliveries of 2 runs each = 12 runs in Cycle 2 over 0 (11+)
+    for (let i = 0; i < 6; i++) {
+      await persistAndScoreBall('demo', legalBall(2));
+    }
+    await persistAndScoreBall('demo', legalBall(0)); // start Cycle 2 over 1 -> scores Cycle 2 over 0
+
+    const storedC2 = await Prediction.findOne({
+      userId: user.id,
+      matchId: 'demo',
+      matchCycleId: 2,
+      over: 0,
+    }).lean();
+    expect(storedC2.status).toBe('scored');
+    expect(storedC2.actualRuns).toBe(12); // must NOT add Cycle 1 runs (4)
+    expect(storedC2.points).toBe(10);
+  });
 });

@@ -18,9 +18,13 @@ import {
   generateCommentaryForBall,
   recoverPendingCommentary,
 } from '../src/ai/commentaryService.js';
+import {
+  generateInningsSummary,
+  buildDeterministicHighlights,
+} from '../src/ai/inningsSummaryService.js';
 import { resetChatRateLimits } from '../src/services/rateLimitService.js';
 import { attachWebSocketServer } from '../src/websocket/websocketServer.js';
-import { matchHub } from '../src/websocket/matchHub.js';
+import { MatchHub, matchHub } from '../src/websocket/matchHub.js';
 
 let mongoServer;
 let httpServer;
@@ -473,5 +477,133 @@ describe('AI Fan Chat, Moderation & Rate Limiting', () => {
       .send({ text: 'Admin message' });
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('Every-Ball Commentary, G2 Innings Summary & G1 Multi-Instance Pub/Sub', () => {
+  it('34. Non-boundary dot/single deliveries also generate AI commentary (M6a)', async () => {
+    await ensureDemoMatch();
+    const spy = vi
+      .spyOn(geminiService, 'generateText')
+      .mockResolvedValue('Pushed into the covers for a brisk single.');
+
+    const { ball } = await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 1, extraType: null, extraRuns: 0, totalRuns: 1,
+      wicket: false, wicketType: null, batter: 'R. Sharma', bowler: 'M. Starc',
+    }));
+
+    const text = await generateCommentaryForBall(ball);
+    expect(text).toBe('Pushed into the covers for a brisk single.');
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    const saved = await Ball.findById(ball._id).lean();
+    expect(saved.commentaryStatus).toBe('generated');
+    expect(saved.commentary).toBe('Pushed into the covers for a brisk single.');
+  });
+
+  it('35. Generates 3-highlight AI innings summary (with deterministic fallback) and broadcasts innings:summary (G2)', async () => {
+    await Match.create({
+      matchId: 'demo',
+      title: 'India vs Australia — Live Demo Match',
+      status: 'live',
+      currentInnings: 2,
+      battingTeam: 'AUS',
+      bowlingTeam: 'IND',
+      target: 181,
+      firstInningsScore: { runs: 180, wickets: 4, overs: '20.0' },
+      scoreboard: { runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 },
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+      inningsStats: [
+        {
+          inningsNumber: 1,
+          battingTeam: 'IND',
+          bowlingTeam: 'AUS',
+          batting: [{ name: 'V. Kohli', runs: 72, balls: 44, fours: 6, sixes: 3 }],
+          bowling: [{ name: 'M. Starc', overs: '4.0', runs: 32, wickets: 2 }],
+          extras: { total: 6 },
+        },
+      ],
+    });
+
+    vi.spyOn(geminiService, 'generateText').mockResolvedValueOnce(
+      JSON.stringify([
+        'India posted 180/4 in 20.0 overs, setting Australia a target of 181.',
+        'V. Kohli led the charge with 72 runs off 44 deliveries.',
+        'M. Starc claimed 2/32 in 4.0 overs for Australia.',
+      ])
+    );
+
+    const { ws, messages } = await connectWs('/ws?matchId=demo&since=0');
+    const summary = await generateInningsSummary('demo', 1);
+
+    expect(summary.highlights).toHaveLength(3);
+    expect(summary.generatedBy).toBe('ai');
+
+    const ev = await waitForEvent(messages, 'innings:summary');
+    expect(ev.data.highlights).toHaveLength(3);
+
+    const updatedMatch = await Match.findOne({ matchId: 'demo' }).lean();
+    expect(updatedMatch.inningsSummaries).toHaveLength(1);
+    expect(updatedMatch.inningsSummaries[0].highlights).toHaveLength(3);
+
+    // Verify deterministic fallback produces 3 grounded highlights when AI is unavailable
+    const fallback = buildDeterministicHighlights(
+      updatedMatch.inningsStats[0],
+      updatedMatch,
+      1
+    );
+    expect(fallback).toHaveLength(3);
+    expect(fallback[0]).toContain('180/4');
+    expect(fallback[1]).toContain('V. Kohli');
+    expect(fallback[2]).toContain('M. Starc');
+
+    ws.close();
+  });
+
+  it('36. Cross-instance MatchHub pub/sub bridges WebSocket ball events across 2 hubs (G1)', async () => {
+    await ensureDemoMatch();
+    const hubA = new MatchHub('inst-a');
+    const hubB = new MatchHub('inst-b');
+
+    // Simple in-memory pub/sub bus connecting hubA and hubB
+    const subscribers = [hubA, hubB];
+    const busAdapter = {
+      publish(envelope) {
+        for (const sub of subscribers) {
+          sub.handleRemoteBroadcast(envelope);
+        }
+      },
+    };
+    hubA.attachPubSub(busAdapter);
+    hubB.attachPubSub(busAdapter);
+
+    const serverB = http.createServer(app);
+    const { WebSocketServer } = await import('ws');
+    const wssB = new WebSocketServer({ server: serverB, path: '/ws' });
+    wssB.on('connection', (clientWs) => hubB.addClient(clientWs, 'demo', 0));
+    await new Promise((resolve) => serverB.listen(0, resolve));
+    const portB = serverB.address().port;
+
+    const clientB = new WebSocket(`ws://127.0.0.1:${portB}/ws?matchId=demo&since=0`);
+    const clientBMessages = [];
+    clientB.on('message', (raw) => clientBMessages.push(JSON.parse(raw.toString())));
+    await new Promise((resolve) => clientB.on('open', resolve));
+
+    const { ball } = await persistAndScoreBall('demo', () => ({
+      legalDelivery: true, batterRuns: 6, extraType: null, extraRuns: 0, totalRuns: 6,
+      wicket: false, wicketType: null, batter: 'R. Sharma', bowler: 'M. Starc',
+    }));
+
+    // Broadcast originating on Hub A reaches Hub B client via pub/sub
+    hubA.broadcastBall(ball);
+    const remoteBall = await waitForEvent(clientBMessages, 'ball');
+    expect(remoteBall.seq).toBe(1);
+    expect(remoteBall.data.batterRuns).toBe(6);
+
+    clientB.close();
+    hubB.closeAll();
+    await new Promise((resolve) => wssB.close(resolve));
+    await new Promise((resolve) => serverB.close(resolve));
   });
 });

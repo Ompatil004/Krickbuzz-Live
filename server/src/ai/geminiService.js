@@ -3,9 +3,11 @@ import { env } from '../config/env.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const MAX_CONCURRENT_REQUESTS = 1; // Serialized queue to prevent concurrent bursts
-const MAX_QUEUE_SIZE = 5; // Drop outdated requests rather than building an unbounded queue
+const MAX_QUEUE_SIZE = 10; // Bounded queue so interactive calls don't pile up behind stale balls
 const MAX_RETRIES = 1;
-const GLOBAL_RPM_LIMIT = 5; // Conservative 5 requests per minute
+const GROQ_RPM_LIMIT = 28; // Groq free tier allows ~30 RPM
+const GEMINI_RPM_LIMIT = 10;
+const RESERVED_INTERACTIVE_SLOTS = 4; // Keep quota available for Ask the Match & Fan Chat moderation
 const RPM_WINDOW_MS = 60_000;
 const CIRCUIT_FAILURE_THRESHOLD = 3;
 const CIRCUIT_OPEN_MS = 60_000;
@@ -46,11 +48,15 @@ export function isGeminiConfigured() {
   return Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0);
 }
 
-function checkGlobalRateLimit(now = Date.now()) {
+function checkGlobalRateLimit(rpmLimit, priority = 'high', now = Date.now()) {
   while (requestTimestamps.length > 0 && now - requestTimestamps[0] >= RPM_WINDOW_MS) {
     requestTimestamps.shift();
   }
-  if (requestTimestamps.length >= GLOBAL_RPM_LIMIT) {
+  const effectiveLimit =
+    priority === 'normal'
+      ? Math.max(1, rpmLimit - RESERVED_INTERACTIVE_SLOTS)
+      : rpmLimit;
+  if (requestTimestamps.length >= effectiveLimit) {
     return false;
   }
   requestTimestamps.push(now);
@@ -154,9 +160,15 @@ async function callGemini({ systemPrompt, userPrompt, timeoutMs }) {
  * - Circuit breaker & Retry-After / exponential backoff
  */
 export const geminiService = {
-  async generateText({ systemPrompt, userPrompt, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  async generateText({
+    systemPrompt,
+    userPrompt,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    priority = 'high',
+  }) {
     const useGroq = isGroqConfigured();
-    if (!useGroq && !isGeminiConfigured()) {
+    const hasGemini = isGeminiConfigured();
+    if (!useGroq && !hasGemini) {
       throw new Error('No AI API key configured');
     }
 
@@ -166,8 +178,9 @@ export const geminiService = {
 
     await acquireSlot();
     try {
-      if (!checkGlobalRateLimit()) {
-        throw new Error('Global AI rate limit (5 RPM) reached');
+      const rpmLimit = useGroq ? GROQ_RPM_LIMIT : GEMINI_RPM_LIMIT;
+      if (!checkGlobalRateLimit(rpmLimit, priority)) {
+        throw new Error(`Global AI rate limit (${rpmLimit} RPM) reached`);
       }
 
       let lastError;
@@ -182,6 +195,17 @@ export const geminiService = {
         } catch (err) {
           lastError = err;
           consecutiveFailures += 1;
+
+          // If Groq failed and Gemini key is also configured, try Gemini fallback once before tripping
+          if (useGroq && hasGemini) {
+            try {
+              const fallbackText = await callGemini({ systemPrompt, userPrompt, timeoutMs });
+              consecutiveFailures = 0;
+              return fallbackText;
+            } catch (geminiErr) {
+              lastError = geminiErr;
+            }
+          }
 
           // Never retry on HTTP 429; open circuit breaker and respect Retry-After
           if (err.status === 429 || consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {

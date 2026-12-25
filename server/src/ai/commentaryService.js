@@ -50,13 +50,13 @@ export function isKeyMoment(ball) {
 }
 
 /**
- * Asynchronously generates and persists one-line AI commentary for key deliveries,
- * then broadcasts `commentary:update` via WebSocket.
+ * Asynchronously generates and persists one-line AI commentary for every delivery
+ * from delivery facts only, then broadcasts `commentary:update` via WebSocket.
  * Never blocks live ball delivery or throws unhandled errors.
  */
 const inFlightCommentary = new Set();
 
-export async function generateCommentaryForBall(ball, { force = false } = {}) {
+export async function generateCommentaryForBall(ball, _options = {}) {
   const key = `${ball.matchId}:${ball.seq}`;
   if (inFlightCommentary.has(key)) {
     return null;
@@ -64,14 +64,6 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
   inFlightCommentary.add(key);
 
   try {
-    if (!force && !isKeyMoment(ball)) {
-      await Ball.updateOne(
-        { _id: ball._id, commentaryStatus: 'pending' },
-        { $set: { commentaryStatus: 'fallback' } }
-      );
-      return null;
-    }
-
     // Atomically claim the ball to prevent duplicate commentary generation
     const claimed = await Ball.findOneAndUpdate(
       {
@@ -89,6 +81,7 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
     const commentary = await geminiService.generateText({
       systemPrompt: COMMENTARY_SYSTEM_PROMPT,
       userPrompt: `Delivery data:\n${buildBallFactsPayload(claimed)}`,
+      priority: 'normal',
     });
 
     await Ball.updateOne(
@@ -107,7 +100,8 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
     const isThrottled =
       err.message?.includes('rate limit') ||
       err.message?.includes('circuit breaker') ||
-      err.message?.includes('Empty response');
+      err.message?.includes('Empty response') ||
+      err.message?.includes('Reserved headroom');
     if (!isThrottled) {
       console.error(
         `[Commentary] Failed for match "${ball.matchId}" seq ${ball.seq}:`,
@@ -127,7 +121,7 @@ export async function generateCommentaryForBall(ball, { force = false } = {}) {
 /**
  * Recovers pending/processing/failed commentary jobs on startup.
  */
-export async function recoverPendingCommentary(matchId, limit = 2) {
+export async function recoverPendingCommentary(matchId, limit = 5) {
   const pendingBalls = await Ball.find({
     matchId,
     commentaryStatus: { $in: ['pending', 'processing', 'failed'] },

@@ -4,8 +4,9 @@ import Ball from '../models/Ball.js';
 import { persistAndScoreBall } from '../services/scoringService.js';
 import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
+import { generateInningsSummary } from '../ai/inningsSummaryService.js';
 
-const DEFAULT_INTERVAL_MS = 3000;
+const DEFAULT_INTERVAL_MS = 2500;
 const activeSimulators = new Map();
 const ENV_PREFIX = process.env.NODE_ENV === 'production' ? 'prod' : 'dev';
 const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
@@ -14,7 +15,7 @@ const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
  * Generates, persists, scores, and optionally broadcasts one simulated delivery.
  */
 export async function simulateSingleBall(matchId, onBallGenerated) {
-  const { ball, match } = await persistAndScoreBall(
+  const { ball, match, endedInningsNumber } = await persistAndScoreBall(
     matchId,
     ({ over, striker, currentBowler }) =>
       generateBallOutcome({ over, batter: striker, bowler: currentBowler })
@@ -27,7 +28,12 @@ export async function simulateSingleBall(matchId, onBallGenerated) {
   // Trigger AI commentary asynchronously; never block ball delivery
   generateCommentaryForBall(ball);
 
-  return { ball, match };
+  if (endedInningsNumber && process.env.NODE_ENV !== 'test') {
+    const snapshot = match.toObject ? match.toObject() : match;
+    generateInningsSummary(matchId, endedInningsNumber, snapshot).catch(() => {});
+  }
+
+  return { ball, match, endedInningsNumber };
 }
 
 /**
@@ -180,6 +186,7 @@ export async function startSimulator(
                   completed: true,
                 },
                 inningsStats: [],
+                inningsSummaries: [],
                 scoreboard: {
                   runs: 0,
                   wickets: 0,
@@ -190,9 +197,9 @@ export async function startSimulator(
               },
             }
           );
-          console.log('[Simulator:demo] Match completed; pausing 60s before next T20 match cycle');
+          console.log('[Simulator:demo] Match completed; starting next T20 match cycle');
           if (state.running) {
-            state.timerId = setTimeout(tick, 60000);
+            state.timerId = setTimeout(tick, intervalMs);
           }
           return;
         } else {

@@ -290,4 +290,121 @@ describe('Krikbuzz Live Frontend', () => {
     expect(screen.getByText(/Did not bat: S\. Gill/)).toBeInTheDocument();
     expect(screen.queryByText(/Y\. Jaiswal/)).not.toBeInTheDocument();
   });
+
+  it('displays live innings highlights (G2), wicket notification banner, voice Ask Match, and offline PWA fallback', async () => {
+    // Seed offline snapshot and test offline fallback when API fails
+    localStorage.setItem(
+      'krikbuzz_offline_snapshot',
+      JSON.stringify({
+        match: mockMatch,
+        balls: mockBalls,
+        leaderboard: [],
+        savedAt: Date.now(),
+      })
+    );
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.spyOn(api, 'getMatchApi').mockRejectedValue(new Error('Network Error'));
+
+    const { unmount } = renderApp();
+    await waitFor(() =>
+      expect(screen.getByText(/Offline Mode — Showing last saved scorecard/i)).toBeInTheDocument()
+    );
+    expect(screen.getByText('10/1')).toBeInTheDocument();
+    unmount();
+    onLineSpy.mockRestore();
+
+    // Restore online API mocks + Voice Recognition + Notification mock
+    vi.spyOn(api, 'getMatchApi').mockResolvedValue({ match: mockMatch });
+    vi.spyOn(api, 'askMatchApi').mockResolvedValue({
+      answer: 'V. Kohli scored 10 runs.',
+    });
+
+    const notifCalls = [];
+    globalThis.Notification = class MockNotification {
+      static permission = 'granted';
+      static async requestPermission() {
+        return 'granted';
+      }
+      constructor(title, opts) {
+        notifCalls.push({ title, opts });
+      }
+    };
+
+    let lastRecogInstance = null;
+    globalThis.SpeechRecognition = class MockSpeechRecognition {
+      constructor() {
+        lastRecogInstance = this;
+      }
+      start() {
+        this.onstart?.();
+        this.onresult?.({ results: [[{ transcript: 'How many runs did Kohli score?' }]] });
+      }
+      stop() {
+        this.onend?.();
+      }
+    };
+
+    renderApp();
+    await waitFor(() => expect(screen.getByText('10/1')).toBeInTheDocument());
+
+    // Toggle Wicket Alerts ON and wait for async permission update
+    fireEvent.click(screen.getByRole('button', { name: /Enable wicket alerts/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Disable wicket alerts/i })).toBeInTheDocument()
+    );
+
+    // Emit live wicket ball & innings summary over WebSocket
+    const ws = MockWebSocket.instances[0];
+    act(() => {
+      ws.emitMessage({
+        type: 'ball',
+        matchId: 'demo',
+        seq: 5,
+        data: {
+          innings: 1,
+          over: 0,
+          ballInOver: 3,
+          legalDelivery: true,
+          batterRuns: 0,
+          extraType: null,
+          extraRuns: 0,
+          totalRuns: 0,
+          wicket: true,
+          wicketType: 'bowled',
+          batter: 'R. Sharma',
+          bowler: 'M. Starc',
+          commentary: null,
+        },
+      });
+      ws.emitMessage({
+        type: 'innings:summary',
+        matchId: 'demo',
+        data: {
+          inningsNumber: 1,
+          battingTeam: 'IND',
+          scoreText: '175/4 (20.0 ov)',
+          highlights: [
+            'IND posted 175/4 in 20.0 overs.',
+            'Top batter: V. Kohli hit 68 off 42 balls.',
+            'Bowling leader: M. Starc took 2/29.',
+          ],
+          generatedBy: 'ai',
+        },
+      });
+    });
+
+    await waitFor(() => expect(screen.getByText(/WICKET! R\. Sharma/)).toBeInTheDocument());
+    expect(notifCalls.length).toBeGreaterThan(0);
+    expect(screen.getByText('Top batter: V. Kohli hit 68 off 42 balls.')).toBeInTheDocument();
+
+    // Test Voice "Ask the match" button
+    fireEvent.click(screen.getByRole('button', { name: /Ask by voice/i }));
+    expect(lastRecogInstance).not.toBeNull();
+    await waitFor(() =>
+      expect(screen.getByText('V. Kohli scored 10 runs.')).toBeInTheDocument()
+    );
+
+    delete globalThis.SpeechRecognition;
+    delete globalThis.Notification;
+  });
 });
