@@ -356,7 +356,7 @@ export default function Scoreboard({
       </div>
 
       {lastSix.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2 overflow-x-auto">
+        <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2 overflow-x-auto kb-no-scrollbar">
           <span className="text-xs text-slate-400 shrink-0">Recent:</span>
           <div className="flex items-center gap-1.5">
             {lastSix.map((ball) => (

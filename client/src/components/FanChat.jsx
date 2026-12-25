@@ -221,7 +221,7 @@ export default function FanChat({
           <p className="text-xs text-[#A8B3C2]">Admin accounts cannot post in fan chat.</p>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto kb-no-scrollbar pb-0.5">
               {QUICK_CHEERS.map((chip) => (
                 <button
                   key={chip}

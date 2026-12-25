@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --kb-bg-main: #070d12;
   --kb-bg-secondary: #0d151d;
   --kb-bg-card: #101b25;
@@ -16,6 +17,43 @@ body {
   background-color: var(--kb-bg-main);
   color: var(--kb-text-primary);
   overflow-x: hidden;
+}
+
+/* Sleek dark scrollbar across Chromium/Edge/Safari */
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(168, 179, 194, 0.22);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 230, 118, 0.55);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Firefox fallback without overriding Chromium ::-webkit-scrollbar */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 230, 118, 0.28) transparent;
+  }
 }
 
 .kb-card {
