@@ -29,11 +29,13 @@ function pickVariant(variants, seq = 0) {
 function formatFallbackCommentary(ball) {
   const seq = ball.seq || 0;
   if (ball.wicket) {
+    const dismissalText =
+      ball.wicketType === 'runout' ? 'run out' : ball.wicketType || 'out';
     return pickVariant(
       [
-        `WICKET! ${ball.batter} departs (${ball.wicketType || 'out'}) off ${ball.bowler}.`,
-        `OUT! ${ball.bowler} strikes — ${ball.batter} has to walk back (${ball.wicketType || 'out'}).`,
-        `Big breakthrough! ${ball.bowler} removes ${ball.batter} (${ball.wicketType || 'out'}).`,
+        `WICKET! ${ball.batter} departs (${dismissalText}) off ${ball.bowler}.`,
+        `OUT! ${ball.bowler} strikes — ${ball.batter} has to walk back (${dismissalText}).`,
+        `Big breakthrough! ${ball.bowler} removes ${ball.batter} (${dismissalText}).`,
       ],
       seq
     );
@@ -107,7 +109,14 @@ function formatFallbackCommentary(ball) {
   return `${ball.totalRuns} runs scored by ${ball.batter}.`;
 }
 
-export default function BallFeed({ balls = [], loading, error, pageSize = 15, matchCycleId }) {
+export default function BallFeed({
+  balls = [],
+  loading,
+  error,
+  pageSize = 15,
+  matchCycleId,
+  scrollable = true,
+}) {
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const scopedBalls = matchCycleId
     ? balls.filter((b) => !b.matchCycleId || b.matchCycleId === matchCycleId)
@@ -150,7 +159,11 @@ export default function BallFeed({ balls = [], loading, error, pageSize = 15, ma
 
       {!loading && !error && visible.length > 0 && (
         <>
-          <ul className="mt-4 ml-2 border-l border-white/10 pl-4 space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+          <ul
+            className={`mt-4 ml-2 border-l border-white/10 pl-4 space-y-2.5 [overflow-anchor:none] ${
+              scrollable ? 'max-h-[480px] overflow-y-auto pr-1.5' : ''
+            }`}
+          >
             {visible.map((ball, idx) => {
               const badge = getBadge(ball);
               const isLatest = idx === 0;

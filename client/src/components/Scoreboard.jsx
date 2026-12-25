@@ -320,7 +320,9 @@ export default function Scoreboard({
                   className="w-7 h-7 rounded-full object-cover border border-white/25"
                 />
                 <span className="text-sm sm:text-base font-extrabold text-[#00E676]">
-                  {winnerMatch.winner}
+                  {match.status === 'live'
+                    ? `Last Match: ${winnerMatch.winner}`
+                    : winnerMatch.winner}
                 </span>
               </div>
               {playerOfTheMatch && (

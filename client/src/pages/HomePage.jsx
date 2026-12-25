@@ -209,14 +209,13 @@ export default function HomePage() {
     if (msg.match?.status === 'completed') {
       setCelebrationMatch(msg.match);
       if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
-      celebrationTimerRef.current = setTimeout(() => setCelebrationMatch(null), 15000);
+      celebrationTimerRef.current = setTimeout(() => setCelebrationMatch(null), 8000);
     } else if (
       msg.match &&
       msg.match.status === 'live' &&
-      msg.match.scoreboard?.legalBalls <= 1 &&
-      msg.match.currentInnings === 1
+      (msg.match.scoreboard?.legalBalls || 0) >= 3
     ) {
-      // Keep celebration overlay briefly if just completed; do not dismiss immediately on ball 1
+      setCelebrationMatch(null);
     }
 
     setBalls((prev) => {
@@ -375,7 +374,7 @@ export default function HomePage() {
             celebrationMatch={celebrationMatch}
           />
         </div>
-        <div className="lg:col-span-1">
+        <div className={activeTab === 'chat' ? 'hidden' : 'lg:col-span-1'}>
           <FanChat
             matchId={MATCH_ID}
             messages={chatMessages}
@@ -391,7 +390,7 @@ export default function HomePage() {
       <nav
         aria-label="Match Sections"
         role="tablist"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800 sticky top-14 z-10 bg-slate-950/95 backdrop-blur pt-1"
+        className="kb-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-800 sticky top-14 z-10 bg-slate-950/95 backdrop-blur pt-1"
       >
         {TABS.map((tab, index) => {
           const isSelected = activeTab === tab.id;
@@ -470,7 +469,14 @@ export default function HomePage() {
 
       {activeTab === 'scorecard' && <ScorecardTab match={match} />}
       {activeTab === 'commentary' && (
-        <BallFeed balls={balls} loading={false} error="" pageSize={20} matchCycleId={match?.matchCycleId} />
+        <BallFeed
+          balls={balls}
+          loading={false}
+          error=""
+          pageSize={20}
+          matchCycleId={match?.matchCycleId}
+          scrollable={false}
+        />
       )}
       {activeTab === 'squads' && <SquadsTab match={match} />}
       {activeTab === 'predictions' && (

@@ -37,7 +37,7 @@ export default function Leaderboard({ entries = [], loading, error }) {
       )}
 
       {!loading && !error && entries.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto rounded-xl bg-slate-950/65 px-2.5 py-1.5 border border-white/[0.06] backdrop-blur-[2px]">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="text-xs text-slate-400 border-b border-slate-800">

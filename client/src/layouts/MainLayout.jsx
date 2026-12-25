@@ -135,10 +135,15 @@ export default function MainLayout() {
             </div>
             <button
               type="button"
-              onClick={() => handleSelectSection('predictions')}
+              onClick={() => {
+                handleSelectSection('predictions');
+                if (!isAuthenticated) {
+                  setAuthModalOpen(true);
+                }
+              }}
               className="w-full py-2 rounded-full bg-[#00E676] hover:bg-[#00C853] text-[#05120B] text-xs font-bold transition shadow-[0_0_14px_rgba(0,230,118,0.28)]"
             >
-              Join Now →
+              {isAuthenticated ? 'Predict Now →' : 'Join Now →'}
             </button>
           </div>
         </div>
@@ -313,7 +318,50 @@ export default function MainLayout() {
           </div>
 
           {mobileMenuOpen && (
-            <div className="lg:hidden border-t border-white/[0.08] bg-[#0D151D] px-3 py-3 space-y-1">
+            <div className="lg:hidden border-t border-white/[0.08] bg-[#0D151D] px-3 py-3 space-y-2">
+              <form
+                className="relative"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (searchMatches.length > 0) {
+                    handleSelectSection(searchMatches[0].tab);
+                    setSearchQuery('');
+                  }
+                }}
+              >
+                <Search className="w-4 h-4 text-[#A8B3C2] absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  id="mobile-match-search"
+                  name="mobile-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search teams, squads, chat..."
+                  aria-label="Mobile search matches and teams"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#101B25] pl-9 pr-3 py-2 text-xs text-white placeholder-[#A8B3C2]/70 focus:outline-none focus:border-[#00E676]"
+                />
+                {normalizedSearch && (
+                  <div className="mt-1 rounded-xl border border-white/15 bg-[#101B25] overflow-hidden">
+                    {searchMatches.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-[#A8B3C2]">No match found.</div>
+                    ) : (
+                      searchMatches.map((item) => (
+                        <button
+                          key={item.tab}
+                          type="button"
+                          onClick={() => {
+                            handleSelectSection(item.tab);
+                            setSearchQuery('');
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-[#00E676]/15 hover:text-[#00E676]"
+                        >
+                          {item.label}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </form>
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (

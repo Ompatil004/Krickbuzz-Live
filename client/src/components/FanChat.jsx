@@ -22,19 +22,27 @@ export default function FanChat({
   const [showJumpButton, setShowJumpButton] = useState(false);
   const listRef = useRef(null);
   const stickToBottomRef = useRef(true);
+  const isProgrammaticScrollRef = useRef(false);
 
-  function scrollToBottom(smooth = true) {
+  function scrollToBottom() {
     const el = listRef.current;
     if (!el) return;
-    if (typeof el.scrollTo === 'function') {
-      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-    }
+    isProgrammaticScrollRef.current = true;
     el.scrollTop = el.scrollHeight;
     stickToBottomRef.current = true;
     setShowJumpButton(false);
+    const clearLock = () => {
+      isProgrammaticScrollRef.current = false;
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(clearLock);
+    } else {
+      setTimeout(clearLock, 0);
+    }
   }
 
   function handleScroll() {
+    if (isProgrammaticScrollRef.current) return;
     const el = listRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -46,8 +54,12 @@ export default function FanChat({
   }
 
   useEffect(() => {
+    scrollToBottom();
+  }, []);
+
+  useEffect(() => {
     if (stickToBottomRef.current) {
-      scrollToBottom(true);
+      scrollToBottom();
     } else if (messages.length > 0) {
       setShowJumpButton(true);
     }
@@ -71,7 +83,11 @@ export default function FanChat({
       if (res.message) {
         onMessageSent?.(res.message);
       }
-      scrollToBottom(true);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => scrollToBottom());
+      } else {
+        scrollToBottom();
+      }
     } catch (err) {
       const status = err.response?.status;
       if (status === 422) {
@@ -119,7 +135,7 @@ export default function FanChat({
         <div
           ref={listRef}
           onScroll={handleScroll}
-          className="flex-1 min-h-[210px] max-h-[300px] overflow-y-auto space-y-1.5 pr-1 scroll-smooth"
+          className="flex-1 min-h-[210px] max-h-[300px] overflow-y-auto space-y-1.5 pr-1"
         >
           {loading && (
             <p className="py-6 text-center text-sm text-[#A8B3C2]">Loading chat...</p>
@@ -176,14 +192,16 @@ export default function FanChat({
         </div>
 
         {showJumpButton && (
-          <button
-            type="button"
-            onClick={() => scrollToBottom(true)}
-            className="self-center -mt-7 z-10 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#00E676] text-[#05120B] text-[11px] font-bold shadow-lg hover:bg-[#00C853] transition"
-          >
-            <ArrowDown className="w-3 h-3" />
-            New messages
-          </button>
+          <div className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() => scrollToBottom()}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#00E676] text-[#05120B] text-[11px] font-bold shadow-lg hover:bg-[#00C853] transition"
+            >
+              <ArrowDown className="w-3 h-3" />
+              New messages
+            </button>
+          </div>
         )}
       </div>
 

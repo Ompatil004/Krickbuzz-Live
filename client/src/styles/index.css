@@ -44,6 +44,15 @@ body {
   box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.75);
 }
 
+.kb-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.kb-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

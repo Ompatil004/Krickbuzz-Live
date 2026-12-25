@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Target, Lock, CheckCircle2 } from 'lucide-react';
 import { submitPredictionApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -40,6 +40,10 @@ export default function PredictionPanel({
   const isLocked = Boolean(existingPrediction) || match?.status !== 'live' || noNextOver;
   const isAdmin = user?.role === 'admin';
 
+  useEffect(() => {
+    setFeedback({ type: null, message: '' });
+  }, [targetOver, innings, cycleId]);
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!isAuthenticated || isLocked || isAdmin) return;
@@ -80,8 +84,8 @@ export default function PredictionPanel({
           <h2 className="text-base font-bold text-white">
             Predict &amp; Win
           </h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#00E58F]/15 border border-[#00E58F]/40 text-[#00E58F] text-xs font-extrabold tracking-wide">
-            OVER {String(displayOver).padStart(2, '0')}
+          <span className="px-2.5 py-0.5 rounded-full bg-[#00E58F]/15 border border-[#00E58F]/40 text-[#00E58F] text-xs font-extrabold tracking-wide whitespace-nowrap">
+            {noNextOver ? 'FINAL OVER' : `OVER ${String(displayOver).padStart(2, '0')}`}
           </span>
         </div>
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFCC33]/15 border border-[#FFCC33]/35 text-[#FFCC33] text-[11px] font-semibold">
@@ -95,7 +99,7 @@ export default function PredictionPanel({
           <button
             type="button"
             onClick={onOpenAuth}
-            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition focus:outline-none focus:ring-2 focus:ring-emerald-400"
           >
             Sign In / Sign Up
           </button>

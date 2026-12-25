@@ -318,11 +318,13 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     } else if (match.currentInnings === 2 && (targetReached || inningsEnded)) {
       endedInningsNumber = 2;
       if (targetReached) {
-        match.winner = `${match.battingTeam} won by ${10 - match.scoreboard.wickets} wickets`;
+        const wRem = 10 - match.scoreboard.wickets;
+        match.winner = `${match.battingTeam} won by ${wRem} wicket${wRem === 1 ? '' : 's'}`;
       } else if (match.target !== null && match.scoreboard.runs === match.target - 1) {
         match.winner = 'Match Tied';
       } else if (match.target !== null) {
-        match.winner = `${match.bowlingTeam} won by ${match.target - 1 - match.scoreboard.runs} runs`;
+        const rRem = match.target - 1 - match.scoreboard.runs;
+        match.winner = `${match.bowlingTeam} won by ${rRem} run${rRem === 1 ? '' : 's'}`;
       }
       match.status = 'completed';
       match.simulatorEnabled = false;
