@@ -89,6 +89,18 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    simulatorOwner: {
+      type: String,
+      default: null,
+    },
+    simulatorLeaseUntil: {
+      type: Date,
+      default: null,
+    },
+    lastSimulatedAt: {
+      type: Date,
+      default: null,
+    },
     toss: {
       winner: { type: String, default: null },
       decision: { type: String, enum: [null, 'bat', 'bowl'], default: null },

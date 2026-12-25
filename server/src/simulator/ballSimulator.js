@@ -1,10 +1,14 @@
+import crypto from 'node:crypto';
 import Match from '../models/Match.js';
+import Ball from '../models/Ball.js';
 import { persistAndScoreBall } from '../services/scoringService.js';
 import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
 
 const DEFAULT_INTERVAL_MS = 3000;
 const activeSimulators = new Map();
+const ENV_PREFIX = process.env.NODE_ENV === 'production' ? 'prod' : 'dev';
+const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
 
 /**
  * Generates, persists, scores, and optionally broadcasts one simulated delivery.
@@ -53,15 +57,85 @@ export async function startSimulator(
   const state = {
     running: true,
     timerId: null,
+    lastBroadcastSeq: match.lastSeq || 0,
   };
 
   activeSimulators.set(matchId, state);
+
+  async function syncExternalBalls() {
+    if (!onBallGenerated) return;
+    const latestMatch = await Match.findOne({ matchId }).lean();
+    if (!latestMatch) return;
+    if ((latestMatch.lastSeq || 0) > state.lastBroadcastSeq) {
+      const missed = await Ball.find({
+        matchId,
+        seq: { $gt: state.lastBroadcastSeq },
+      })
+        .sort({ seq: 1 })
+        .lean();
+      for (let i = 0; i < missed.length; i += 1) {
+        const b = missed[i];
+        onBallGenerated(b, i === missed.length - 1 ? latestMatch : null);
+        state.lastBroadcastSeq = Math.max(state.lastBroadcastSeq, b.seq);
+      }
+    }
+  }
 
   async function tick() {
     if (!state.running) return;
 
     try {
-      const { match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
+      // Atomic distributed lease + cooldown so multiple processes never double-bowl into the same Atlas DB
+      const now = new Date();
+      const leaseMs = Math.max(10000, intervalMs * 4);
+      const minGapMs =
+        intervalMs < 1000 ? Math.max(0, Math.floor(intervalMs * 0.7)) : intervalMs - 250;
+      const cooldownCutoff = new Date(now.getTime() - minGapMs);
+
+      const ownerFilter =
+        ENV_PREFIX === 'production'
+          ? [
+              { simulatorOwner: INSTANCE_ID },
+              { simulatorOwner: null },
+              { simulatorOwner: { $not: /^prod-/ } },
+              { simulatorLeaseUntil: { $lte: now } },
+            ]
+          : [
+              { simulatorOwner: INSTANCE_ID },
+              { simulatorOwner: null },
+              { simulatorLeaseUntil: null },
+              { simulatorLeaseUntil: { $lte: now } },
+            ];
+
+      const claimed = await Match.findOneAndUpdate(
+        {
+          matchId,
+          status: 'live',
+          $and: [
+            { $or: ownerFilter },
+            { $or: [{ lastSimulatedAt: null }, { lastSimulatedAt: { $lte: cooldownCutoff } }] },
+          ],
+        },
+        {
+          $set: {
+            simulatorOwner: INSTANCE_ID,
+            simulatorLeaseUntil: new Date(now.getTime() + leaseMs),
+            lastSimulatedAt: now,
+          },
+        },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (!claimed) {
+        await syncExternalBalls();
+        if (state.running) {
+          state.timerId = setTimeout(tick, intervalMs);
+        }
+        return;
+      }
+
+      const { ball, match: updatedMatch } = await simulateSingleBall(matchId, onBallGenerated);
+      state.lastBroadcastSeq = Math.max(state.lastBroadcastSeq, ball.seq);
       if (updatedMatch.status === 'completed') {
         if (matchId === 'demo') {
           // Automatically start a new T20 match cycle with a random toss while preserving previous deliveries

@@ -31,7 +31,9 @@ export default function PredictionPanel({
     (p) => p.innings === innings && p.over === targetOver
   );
 
-  const isLocked = Boolean(existingPrediction) || match?.status !== 'live';
+  const maxOvers = match?.maxOvers || 20;
+  const noNextOver = targetOver >= maxOvers;
+  const isLocked = Boolean(existingPrediction) || match?.status !== 'live' || noNextOver;
   const isAdmin = user?.role === 'admin';
 
   async function handleSubmit(e) {
@@ -97,6 +99,10 @@ export default function PredictionPanel({
       ) : isAdmin ? (
         <p className="mt-4 text-sm text-slate-400">
           Admin accounts cannot submit fan predictions.
+        </p>
+      ) : noNextOver ? (
+        <p className="mt-4 text-sm text-[#94A3B8]">
+          Final over in progress — predictions for this innings are closed.
         </p>
       ) : existingPrediction ? (
         <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm">
