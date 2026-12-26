@@ -176,7 +176,7 @@ export async function startSimulator(
           const nextScheduleIndex =
             ((updatedMatch.scheduleIndex ?? 0) + 1) % WC_OPPONENTS.length;
           const nextOpp = getOpponentByIndex(nextScheduleIndex);
-          const nextMatchNumber = (updatedMatch.matchNumber || 1) + 1;
+          const nextMatchNumber = nextScheduleIndex + 1;
           const teamAShort = 'IND';
           const teamAName = 'India';
           const teamBShort = nextOpp.shortName;
