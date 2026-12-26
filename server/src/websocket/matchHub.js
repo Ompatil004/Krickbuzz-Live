@@ -311,7 +311,7 @@ export class MatchHub {
   }
 
   /**
-   * Broadcasts a schedule:update event when demo transitions to the next World Cup match.
+   * Broadcasts a schedule:update event when demo transitions to the next India match.
    */
   broadcastScheduleUpdate(matchId, data) {
     const event = {

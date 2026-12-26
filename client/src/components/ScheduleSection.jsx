@@ -22,7 +22,7 @@ export default function ScheduleSection({ schedule, match }) {
   return (
     <section
       id="wc-schedule"
-      aria-label="World Cup Match Schedule"
+      aria-label="India Match Schedule"
       className="kb-card rounded-2xl p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
@@ -30,7 +30,7 @@ export default function ScheduleSection({ schedule, match }) {
           <Calendar className="w-4 h-4 text-[#00E676]" />
           <div>
             <h2 className="text-base font-bold text-white">
-              India World Cup Schedule
+              India Match Schedule
             </h2>
             <p className="text-[11px] text-[#A8B3C2]">
               Live fixture, upcoming opponents &amp; past match results

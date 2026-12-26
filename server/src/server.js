@@ -51,7 +51,7 @@ async function startServer() {
     // 2. Connect to MongoDB
     await connectDatabase(env.MONGODB_URI);
 
-    // 3. Initialize demo match, initial World Cup history & recover pending jobs
+    // 3. Initialize demo match, initial match history & recover pending jobs
     const demoMatch = await ensureDemoMatch();
     await ensureInitialWorldCupHistory();
     await recoverPendingPredictions(demoMatch.matchId);

@@ -172,7 +172,7 @@ export async function startSimulator(
             );
           }
 
-          // Advance to the next India vs World Cup opponent (all major teams except PAK)
+          // Advance to the next India vs opponent fixture (all major teams except PAK)
           const nextScheduleIndex =
             ((updatedMatch.scheduleIndex ?? 0) + 1) % WC_OPPONENTS.length;
           const nextOpp = getOpponentByIndex(nextScheduleIndex);
@@ -205,7 +205,7 @@ export async function startSimulator(
             {
               $inc: { matchCycleId: 1 },
               $set: {
-                title: `${teamAName} vs ${teamBName} — World Cup Live`,
+                title: `${teamAName} vs ${teamBName} — Live Match`,
                 venue: nextOpp.venue,
                 scheduleIndex: nextScheduleIndex,
                 matchNumber: nextMatchNumber,

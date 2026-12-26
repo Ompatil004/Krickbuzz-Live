@@ -409,11 +409,11 @@ describe('Krikbuzz Live Frontend', () => {
     delete globalThis.Notification;
   });
 
-  it('renders World Cup Past/Future Schedule and dynamic non-AUS opponent squads & flags', async () => {
+  it('renders Past/Future Schedule and dynamic non-AUS opponent squads & flags', async () => {
     const engMatch = {
       ...mockMatch,
       matchNumber: 2,
-      title: 'India vs England — World Cup Live',
+      title: 'India vs England — Live Match',
       venue: 'Wankhede Stadium, Mumbai',
       teamB: { name: 'England', shortName: 'ENG' },
       bowlingTeam: 'ENG',
@@ -430,7 +430,7 @@ describe('Krikbuzz Live Frontend', () => {
         upcoming: [
           {
             matchNumber: 3,
-            title: 'India vs South Africa — World Cup',
+            title: 'India vs South Africa — T20 Match',
             venue: 'Eden Gardens, Kolkata',
             teamA: { name: 'India', shortName: 'IND' },
             teamB: { name: 'South Africa', shortName: 'SA' },
@@ -454,9 +454,9 @@ describe('Krikbuzz Live Frontend', () => {
 
     renderApp();
     await waitFor(() =>
-      expect(screen.getByText('India vs England — World Cup Live')).toBeInTheDocument()
+      expect(screen.getByText('India vs England — Live Match')).toBeInTheDocument()
     );
-    expect(screen.getByText('India World Cup Schedule')).toBeInTheDocument();
+    expect(screen.getByText('India Match Schedule')).toBeInTheDocument();
     expect(screen.getByText('South Africa')).toBeInTheDocument();
     expect(screen.getByText('IND won by 15 runs')).toBeInTheDocument();
 

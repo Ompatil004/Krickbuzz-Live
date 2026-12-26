@@ -96,7 +96,7 @@ export async function recordCompletedMatchHistory(matchSnapshot) {
         matchId: matchSnapshot.matchId || 'demo',
         matchCycleId: matchSnapshot.matchCycleId || 1,
         matchNumber: matchSnapshot.matchNumber || 1,
-        title: matchSnapshot.title || 'India World Cup Match',
+        title: matchSnapshot.title || 'India T20 Match',
         venue: matchSnapshot.venue || 'Narendra Modi Stadium, Ahmedabad',
         teamA: matchSnapshot.teamA || { name: 'India', shortName: 'IND' },
         teamB: matchSnapshot.teamB || { name: 'Australia', shortName: 'AUS' },
@@ -127,7 +127,7 @@ export async function ensureInitialWorldCupHistory() {
       matchId: 'demo',
       matchCycleId: -2,
       matchNumber: 1,
-      title: 'India vs West Indies — World Cup Group Match',
+      title: 'India vs West Indies — International T20',
       venue: 'Rajiv Gandhi Intl Stadium, Hyderabad',
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: 'West Indies', shortName: 'WI' },
@@ -142,7 +142,7 @@ export async function ensureInitialWorldCupHistory() {
       matchId: 'demo',
       matchCycleId: -1,
       matchNumber: 2,
-      title: 'India vs Afghanistan — World Cup Group Match',
+      title: 'India vs Afghanistan — International T20',
       venue: 'Arun Jaitley Stadium, Delhi',
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: 'Afghanistan', shortName: 'AFG' },
@@ -170,7 +170,7 @@ export async function getWorldCupSchedule(activeMatch) {
     const opp = getOpponentByIndex(currentIdx + offset);
     upcoming.push({
       matchNumber: currentMatchNum + offset,
-      title: `India vs ${opp.name} — World Cup`,
+      title: `India vs ${opp.name} — T20 Match`,
       venue: opp.venue,
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: opp.name, shortName: opp.shortName },
@@ -238,6 +238,11 @@ export async function ensureDemoMatch() {
       !existing.squads[teamAShort][0]?.id
     ) {
       existing.squads = getMatchSquads(teamAShort, teamBShort);
+      needsSave = true;
+    }
+
+    if (typeof existing.title === 'string' && /world cup/i.test(existing.title)) {
+      existing.title = `${teamAName} vs ${teamBName} — Live Match`;
       needsSave = true;
     }
 
@@ -354,7 +359,7 @@ export async function ensureDemoMatch() {
 
   const demoMatch = await Match.create({
     matchId: 'demo',
-    title: 'India vs Australia — World Cup Live',
+    title: 'India vs Australia — Live Match',
     venue: WC_OPPONENTS[0].venue,
     scheduleIndex: 0,
     matchNumber: 1,

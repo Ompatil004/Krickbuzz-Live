@@ -770,7 +770,7 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     spy.mockRestore();
   });
 
-  it('41. World Cup schedule rotates India against all major teams except PAK and exposes past/future matches', async () => {
+  it('41. Schedule rotates India against all major teams except PAK and exposes past/future matches', async () => {
     expect(WC_OPPONENTS.some((o) => o.shortName === 'PAK' || /pakistan/i.test(o.name))).toBe(false);
     expect(WC_OPPONENTS.length).toBeGreaterThanOrEqual(7);
     for (const opp of WC_OPPONENTS) {
@@ -782,7 +782,7 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
       matchId: 'demo',
       matchCycleId: 99,
       matchNumber: 1,
-      title: 'India vs Australia — World Cup Live',
+      title: 'India vs Australia — Live Match',
       teamA: { name: 'India', shortName: 'IND' },
       teamB: { name: 'Australia', shortName: 'AUS' },
       firstInningsScore: { battingTeam: 'IND', runs: 185, wickets: 5, overs: '20.0' },

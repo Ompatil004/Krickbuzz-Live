@@ -15,7 +15,7 @@ export default function SquadsTab({ match }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-400">
-        World Cup Roster — Showing selected Playing XI (11) and remaining squad members (4).
+        Match Roster — Showing selected Playing XI (11) and remaining squad members (4).
       </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {teams.map((team) => {

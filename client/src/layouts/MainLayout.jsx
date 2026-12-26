@@ -18,15 +18,15 @@ import { FUNKY_AVATARS, getUserAvatar, setUserAvatar } from '../utils/avatars';
 
 const NAV_ITEMS = [
   { id: 'live', label: 'Home', icon: Home },
-  { id: 'schedule', label: 'WC Schedule', icon: Tv, badge: '1' },
+  { id: 'schedule', label: 'Match Schedule', icon: Tv, badge: '1' },
   { id: 'predictions', label: 'Leaderboard', icon: Trophy },
   { id: 'ask', label: 'Ask Match', icon: Sparkles },
   { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
 ];
 
 const SEARCH_TARGETS = [
-  { label: 'India World Cup — Live Scoreboard', tab: 'live', keywords: 'india world cup live score' },
-  { label: 'World Cup Schedule (Past & Future Matches)', tab: 'schedule', keywords: 'schedule past future upcoming england eng south africa sa new zealand nz sri lanka sl bangladesh ban afghanistan afg west indies wi australia aus' },
+  { label: 'India — Live Scoreboard', tab: 'live', keywords: 'india live score' },
+  { label: 'Match Schedule (Past & Future Matches)', tab: 'schedule', keywords: 'schedule past future upcoming england eng south africa sa new zealand nz sri lanka sl bangladesh ban afghanistan afg west indies wi australia aus' },
   { label: 'Full Scorecard (1st & 2nd Innings)', tab: 'scorecard', keywords: 'scorecard batting bowling extras' },
   { label: 'Ball-by-Ball Commentary', tab: 'commentary', keywords: 'commentary over balls feed' },
   { label: 'Squads & Playing XI', tab: 'squads', keywords: 'squads players xi virat kohli rohit sharma bumrah starc cummins buttler rabada williamson' },
