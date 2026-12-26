@@ -1,14 +1,21 @@
+import TeamFlag from './TeamFlag';
+
 export default function SquadsTab({ match }) {
   const squads = match?.squads || {};
+  const teamA = match?.teamA || { name: 'India', shortName: 'IND' };
+  const teamB = match?.teamB || { name: 'Australia', shortName: 'AUS' };
+  const teamAKey = String(teamA.shortName || 'IND').toUpperCase();
+  const teamBKey = String(teamB.shortName || 'AUS').toUpperCase();
+
   const teams = [
-    { key: 'IND', title: 'INDIA Squad (15)', flag: '🇮🇳' },
-    { key: 'AUS', title: 'AUSTRALIA Squad (15)', flag: '🇦🇺' },
+    { key: teamAKey, name: teamA.name || 'India', title: `${(teamA.name || 'INDIA').toUpperCase()} Squad (15)` },
+    { key: teamBKey, name: teamB.name || 'Australia', title: `${(teamB.name || 'AUSTRALIA').toUpperCase()} Squad (15)` },
   ];
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-400">
-        Demo Roster — Showing selected Playing XI (11) and remaining squad members (4).
+        World Cup Roster — Showing selected Playing XI (11) and remaining squad members (4).
       </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {teams.map((team) => {
@@ -21,8 +28,12 @@ export default function SquadsTab({ match }) {
               key={team.key}
               className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
             >
-              <h3 className="text-sm font-semibold text-slate-100 border-b border-slate-800 pb-2.5 flex items-center gap-2">
-                <span>{team.flag}</span>
+              <h3 className="text-sm font-semibold text-slate-100 border-b border-slate-800 pb-2.5 flex items-center gap-2.5">
+                <TeamFlag
+                  shortName={team.key}
+                  name={team.name}
+                  className="w-6 h-6 rounded-full object-cover border border-white/20 shrink-0"
+                />
                 <span>{team.title}</span>
               </h3>
 

@@ -16,6 +16,7 @@ let activeRequests = 0;
 const waitQueue = [];
 const requestTimestamps = [];
 const modelCooldownUntil = new Map();
+let geminiCooldownUntil = 0;
 let consecutiveFailures = 0;
 let circuitOpenUntil = 0;
 
@@ -217,7 +218,7 @@ export const geminiService = {
         }
       }
 
-      if (hasGemini) {
+      if (hasGemini && Date.now() >= geminiCooldownUntil) {
         for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
           try {
             const text = await callGemini({ systemPrompt, userPrompt, timeoutMs });
@@ -225,7 +226,14 @@ export const geminiService = {
             return text;
           } catch (err) {
             lastError = err;
-            if (err.status === 429) break;
+            if (
+              err.status === 429 ||
+              err.message?.includes('429') ||
+              err.message?.includes('Quota exceeded')
+            ) {
+              geminiCooldownUntil = Date.now() + 10 * 60_000;
+              break;
+            }
             if (attempt < MAX_RETRIES) {
               await sleep(500 * Math.pow(2, attempt));
             }

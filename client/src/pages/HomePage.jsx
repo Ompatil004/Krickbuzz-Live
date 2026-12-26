@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
   getMatchApi,
+  getMatchesApi,
   getMatchBallsApi,
   getLeaderboardApi,
   getMyPredictionsApi,
@@ -17,6 +18,7 @@ import PredictionPanel from '../components/PredictionPanel';
 import Leaderboard from '../components/Leaderboard';
 import FanChat from '../components/FanChat';
 import AskMatch from '../components/AskMatch';
+import ScheduleSection from '../components/ScheduleSection';
 import CricketLoader from '../components/CricketLoader';
 import {
   enableWicketAlerts,
@@ -44,6 +46,7 @@ export default function HomePage() {
 
   const [activeTab, setActiveTab] = useState('live');
   const [match, setMatch] = useState(null);
+  const [schedule, setSchedule] = useState(null);
   const [balls, setBalls] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [myPredictions, setMyPredictions] = useState([]);
@@ -79,6 +82,10 @@ export default function HomePage() {
 
   useEffect(() => {
     const onSelectTab = (e) => {
+      if (e.detail === 'schedule') {
+        document.getElementById('wc-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
       if (e.detail && TABS.some((t) => t.id === e.detail)) {
         setActiveTab(e.detail);
         tabRefs.current[e.detail]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -97,14 +104,16 @@ export default function HomePage() {
 
     async function loadInitial(attempt = 0) {
       try {
-        const [matchRes, ballsRes, lbRes, chatRes] = await Promise.all([
+        const [matchRes, matchesRes, ballsRes, lbRes, chatRes] = await Promise.all([
           getMatchApi(MATCH_ID),
+          typeof getMatchesApi === 'function' ? getMatchesApi().catch(() => null) : Promise.resolve(null),
           getMatchBallsApi(MATCH_ID, 0),
           getLeaderboardApi(MATCH_ID),
           getChatMessagesApi(MATCH_ID, 50),
         ]);
         if (!active) return;
         setMatch(matchRes.match);
+        if (matchesRes?.schedule) setSchedule(matchesRes.schedule);
         setBalls(ballsRes.balls || []);
         setLeaderboard(lbRes.leaderboard || []);
         setChatMessages(chatRes.messages || []);
@@ -293,6 +302,12 @@ export default function HomePage() {
     });
   }, []);
 
+  const handleScheduleUpdate = useCallback((payload) => {
+    if (!payload) return;
+    if (payload.schedule) setSchedule(payload.schedule);
+    if (payload.match) setMatch(payload.match);
+  }, []);
+
   const handleLeaderboard = useCallback((nextLeaderboard) => {
     setLeaderboard(nextLeaderboard);
   }, []);
@@ -315,6 +330,7 @@ export default function HomePage() {
     onLeaderboard: handleLeaderboard,
     onChatMessage: handleChatMessage,
     onInningsSummary: handleInningsSummary,
+    onScheduleUpdate: handleScheduleUpdate,
   });
 
   if (loading) {
@@ -506,6 +522,8 @@ export default function HomePage() {
       )}
       {activeTab === 'ask' && <AskMatch matchId={MATCH_ID} />}
       </div>
+
+      <ScheduleSection schedule={schedule} match={match} />
     </div>
   );
 }

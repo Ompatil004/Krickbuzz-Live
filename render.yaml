@@ -25,5 +25,7 @@ services:
         sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
+      - key: REDIS_URL
+        sync: false
       - key: CLIENT_URL
         sync: false

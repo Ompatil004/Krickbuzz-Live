@@ -98,6 +98,9 @@ export async function generateCommentaryForBall(ball, _options = {}) {
     return commentary;
   } catch (err) {
     const isThrottled =
+      err.status === 429 ||
+      err.message?.includes('429') ||
+      err.message?.includes('Quota exceeded') ||
       err.message?.includes('rate limit') ||
       err.message?.includes('circuit breaker') ||
       err.message?.includes('Empty response') ||

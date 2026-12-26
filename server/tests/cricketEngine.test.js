@@ -9,6 +9,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import app from '../src/app.js';
 import User from '../src/models/User.js';
 import Match from '../src/models/Match.js';
+import MatchHistory from '../src/models/MatchHistory.js';
 import Ball from '../src/models/Ball.js';
 import {
   calculateOvers,
@@ -16,7 +17,12 @@ import {
   applyBallToScoreboard,
   persistAndScoreBall,
 } from '../src/services/scoringService.js';
-import { ensureDemoMatch } from '../src/services/matchInitService.js';
+import {
+  ensureDemoMatch,
+  getWorldCupSchedule,
+  recordCompletedMatchHistory,
+} from '../src/services/matchInitService.js';
+import { WC_OPPONENTS, DEMO_SQUADS } from '../src/simulator/squads.js';
 import { attachWebSocketServer } from '../src/websocket/websocketServer.js';
 import { matchHub } from '../src/websocket/matchHub.js';
 
@@ -73,7 +79,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   matchHub.closeAll();
-  await Promise.all([User.deleteMany({}), Match.deleteMany({}), Ball.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Match.deleteMany({}),
+    MatchHistory.deleteMany({}),
+    Ball.deleteMany({}),
+  ]);
 });
 
 describe('Cricket Scoring Engine', () => {
@@ -757,5 +768,39 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     expect(resolveToss()).toEqual({ winner: 'Australia', decision: 'bowl', battingTeam: 'IND', bowlingTeam: 'AUS' });
 
     spy.mockRestore();
+  });
+
+  it('41. World Cup schedule rotates India against all major teams except PAK and exposes past/future matches', async () => {
+    expect(WC_OPPONENTS.some((o) => o.shortName === 'PAK' || /pakistan/i.test(o.name))).toBe(false);
+    expect(WC_OPPONENTS.length).toBeGreaterThanOrEqual(7);
+    for (const opp of WC_OPPONENTS) {
+      expect(DEMO_SQUADS[opp.shortName]?.length).toBe(15);
+    }
+
+    const demo = await ensureDemoMatch();
+    await recordCompletedMatchHistory({
+      matchId: 'demo',
+      matchCycleId: 99,
+      matchNumber: 1,
+      title: 'India vs Australia — World Cup Live',
+      teamA: { name: 'India', shortName: 'IND' },
+      teamB: { name: 'Australia', shortName: 'AUS' },
+      firstInningsScore: { battingTeam: 'IND', runs: 185, wickets: 5, overs: '20.0' },
+      scoreboard: { runs: 170, wickets: 8, overs: '20.0' },
+      winner: 'IND won by 15 runs',
+      inningsStats: [],
+    });
+
+    const schedule = await getWorldCupSchedule(demo);
+    expect(schedule.live.teamA.shortName).toBe('IND');
+    expect(schedule.past).toHaveLength(1);
+    expect(schedule.past[0].winner).toBe('IND won by 15 runs');
+    expect(schedule.upcoming).toHaveLength(WC_OPPONENTS.length - 1);
+    expect(schedule.upcoming[0].teamB.shortName).toBe('ENG');
+    expect(schedule.upcoming.some((u) => u.teamB.shortName === 'PAK')).toBe(false);
+
+    const apiRes = await request(app).get('/api/matches/schedule');
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.body.upcoming.length).toBe(WC_OPPONENTS.length - 1);
   });
 });

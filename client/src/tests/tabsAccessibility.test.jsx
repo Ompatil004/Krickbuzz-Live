@@ -20,6 +20,7 @@ vi.mock('../hooks/useMatchSocket', () => ({
 }));
 
 vi.mock('../services/api', () => ({
+  getMatchesApi: vi.fn().mockResolvedValue({ matches: [], schedule: null }),
   getMatchApi: vi.fn().mockResolvedValue({
     match: {
       matchId: 'demo',

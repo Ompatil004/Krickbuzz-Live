@@ -6,6 +6,16 @@ import { generateBallOutcome } from './ballGenerator.js';
 import { generateCommentaryForBall } from '../ai/commentaryService.js';
 import { generateInningsSummary } from '../ai/inningsSummaryService.js';
 import { matchHub } from '../websocket/matchHub.js';
+import {
+  WC_OPPONENTS,
+  getMatchSquads,
+  getOpponentByIndex,
+  getSquadForTeam,
+} from './squads.js';
+import {
+  getWorldCupSchedule,
+  recordCompletedMatchHistory,
+} from '../services/matchInitService.js';
 
 const DEFAULT_INTERVAL_MS = 2400;
 const activeSimulators = new Map();
@@ -156,11 +166,23 @@ export async function startSimulator(
       state.lastBroadcastSeq = Math.max(state.lastBroadcastSeq, ball.seq);
       if (updatedMatch.status === 'completed') {
         if (matchId === 'demo') {
-          // Automatically start a new T20 match cycle with a random toss while preserving previous deliveries
-          const teamAShort = updatedMatch.teamA?.shortName || 'IND';
-          const teamBShort = updatedMatch.teamB?.shortName || 'AUS';
-          const teamAName = updatedMatch.teamA?.name || 'India';
-          const teamBName = updatedMatch.teamB?.name || 'Australia';
+          if (process.env.NODE_ENV !== 'test') {
+            await recordCompletedMatchHistory(
+              updatedMatch.toObject ? updatedMatch.toObject() : updatedMatch
+            );
+          }
+
+          // Advance to the next India vs World Cup opponent (all major teams except PAK)
+          const nextScheduleIndex =
+            ((updatedMatch.scheduleIndex ?? 0) + 1) % WC_OPPONENTS.length;
+          const nextOpp = getOpponentByIndex(nextScheduleIndex);
+          const nextMatchNumber = (updatedMatch.matchNumber || 1) + 1;
+          const teamAShort = 'IND';
+          const teamAName = 'India';
+          const teamBShort = nextOpp.shortName;
+          const teamBName = nextOpp.name;
+          const nextSquads = getMatchSquads(teamAShort, teamBShort);
+
           const tossWinnerIsA = Math.random() < 0.5;
           const tossDecision = Math.random() < 0.5 ? 'bat' : 'bowl';
           const teamABatsFirst =
@@ -168,20 +190,28 @@ export async function startSimulator(
             (!tossWinnerIsA && tossDecision === 'bowl');
           const nextBattingTeam = teamABatsFirst ? teamAShort : teamBShort;
           const nextBowlingTeam = teamABatsFirst ? teamBShort : teamAShort;
-          const battingSquad = updatedMatch.squads?.[nextBattingTeam] || [];
-          const bowlingSquad = updatedMatch.squads?.[nextBowlingTeam] || [];
-          const nextStriker =
-            battingSquad[0]?.name || (nextBattingTeam === 'IND' ? 'R. Sharma' : 'T. Head');
-          const nextNonStriker =
-            battingSquad[1]?.name || (nextBattingTeam === 'IND' ? 'S. Gill' : 'M. Marsh');
-          const nextBowler =
-            bowlingSquad[8]?.name || (nextBowlingTeam === 'AUS' ? 'M. Starc' : 'J. Bumrah');
+          const battingSquad = nextSquads[nextBattingTeam] || getSquadForTeam(nextBattingTeam);
+          const bowlingSquad = nextSquads[nextBowlingTeam] || getSquadForTeam(nextBowlingTeam);
+          const nextStriker = battingSquad[0]?.name || 'R. Sharma';
+          const nextNonStriker = battingSquad[1]?.name || 'S. Gill';
+          const openingBowlerObj =
+            bowlingSquad.find((p) => p.role === 'Bowler' && p.inPlayingXI !== false) ||
+            bowlingSquad[8] ||
+            bowlingSquad[0];
+          const nextBowler = openingBowlerObj?.name || 'M. Starc';
 
-          await Match.updateOne(
+          const nextMatchDoc = await Match.findOneAndUpdate(
             { matchId: 'demo' },
             {
               $inc: { matchCycleId: 1 },
               $set: {
+                title: `${teamAName} vs ${teamBName} — World Cup Live`,
+                venue: nextOpp.venue,
+                scheduleIndex: nextScheduleIndex,
+                matchNumber: nextMatchNumber,
+                teamA: { name: teamAName, shortName: teamAShort },
+                teamB: { name: teamBName, shortName: teamBShort },
+                squads: nextSquads,
                 status: 'live',
                 simulatorEnabled: true,
                 currentInnings: 1,
@@ -192,6 +222,7 @@ export async function startSimulator(
                 currentBowler: nextBowler,
                 target: null,
                 winner: null,
+                firstInningsScore: { battingTeam: '', runs: 0, wickets: 0, overs: '0.0' },
                 toss: {
                   winner: tossWinnerIsA ? teamAName : teamBName,
                   decision: tossDecision,
@@ -207,9 +238,18 @@ export async function startSimulator(
                   runRate: 0,
                 },
               },
-            }
+            },
+            { returnDocument: 'after' }
+          ).lean();
+
+          if (process.env.NODE_ENV !== 'test' && nextMatchDoc) {
+            const schedule = await getWorldCupSchedule(nextMatchDoc);
+            matchHub.broadcastScheduleUpdate('demo', { schedule, match: nextMatchDoc });
+          }
+
+          console.log(
+            `[Simulator:demo] Match completed; starting Match #${nextMatchNumber}: ${teamAName} vs ${teamBName}`
           );
-          console.log('[Simulator:demo] Match completed; starting next T20 match cycle');
           if (state.running) {
             const delay = Math.max(150, intervalMs - (Date.now() - tickStartedAt));
             state.timerId = setTimeout(tick, delay);

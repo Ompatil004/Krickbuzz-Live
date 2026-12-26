@@ -78,6 +78,7 @@ describe('Krikbuzz Live Frontend', () => {
     MockWebSocket.instances = [];
     vi.restoreAllMocks();
     vi.spyOn(api, 'getMatchApi').mockResolvedValue({ match: mockMatch });
+    vi.spyOn(api, 'getMatchesApi').mockResolvedValue({ matches: [mockMatch], schedule: null });
     vi.spyOn(api, 'getMatchBallsApi').mockResolvedValue({ balls: mockBalls });
     vi.spyOn(api, 'getLeaderboardApi').mockResolvedValue({
       leaderboard: [
@@ -406,5 +407,61 @@ describe('Krikbuzz Live Frontend', () => {
 
     delete globalThis.SpeechRecognition;
     delete globalThis.Notification;
+  });
+
+  it('renders World Cup Past/Future Schedule and dynamic non-AUS opponent squads & flags', async () => {
+    const engMatch = {
+      ...mockMatch,
+      matchNumber: 2,
+      title: 'India vs England — World Cup Live',
+      venue: 'Wankhede Stadium, Mumbai',
+      teamB: { name: 'England', shortName: 'ENG' },
+      bowlingTeam: 'ENG',
+      squads: {
+        IND: [{ name: 'R. Sharma', role: 'Batter', inPlayingXI: true }],
+        ENG: [{ name: 'J. Buttler', role: 'WK-Batter', isCaptain: true, inPlayingXI: true }],
+      },
+    };
+    vi.spyOn(api, 'getMatchApi').mockResolvedValue({ match: engMatch });
+    vi.spyOn(api, 'getMatchesApi').mockResolvedValue({
+      matches: [engMatch],
+      schedule: {
+        live: engMatch,
+        upcoming: [
+          {
+            matchNumber: 3,
+            title: 'India vs South Africa — World Cup',
+            venue: 'Eden Gardens, Kolkata',
+            teamA: { name: 'India', shortName: 'IND' },
+            teamB: { name: 'South Africa', shortName: 'SA' },
+          },
+        ],
+        past: [
+          {
+            matchNumber: 1,
+            matchCycleId: 1,
+            venue: 'Narendra Modi Stadium, Ahmedabad',
+            teamA: { name: 'India', shortName: 'IND' },
+            teamB: { name: 'Australia', shortName: 'AUS' },
+            firstInningsScore: { battingTeam: 'IND', runs: 190, wickets: 4, overs: '20.0' },
+            secondInningsScore: { battingTeam: 'AUS', runs: 175, wickets: 9, overs: '20.0' },
+            winner: 'IND won by 15 runs',
+            playerOfTheMatch: { name: 'V. Kohli', summary: '75 runs' },
+          },
+        ],
+      },
+    });
+
+    renderApp();
+    await waitFor(() =>
+      expect(screen.getByText('India vs England — World Cup Live')).toBeInTheDocument()
+    );
+    expect(screen.getByText('India World Cup Schedule')).toBeInTheDocument();
+    expect(screen.getByText('South Africa')).toBeInTheDocument();
+    expect(screen.getByText('IND won by 15 runs')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Squads' }));
+    expect(screen.getByText('ENGLAND Squad (15)')).toBeInTheDocument();
+    expect(screen.getByText('J. Buttler')).toBeInTheDocument();
   });
 });

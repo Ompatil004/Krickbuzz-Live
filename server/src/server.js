@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import { env } from './config/env.js';
 import { connectDatabase } from './config/db.js';
-import { ensureDemoMatch } from './services/matchInitService.js';
+import { ensureDemoMatch, ensureInitialWorldCupHistory } from './services/matchInitService.js';
 import { recoverPendingPredictions } from './services/predictionService.js';
 import { recoverPendingCommentary } from './ai/commentaryService.js';
 import { attachWebSocketServer } from './websocket/websocketServer.js';
@@ -51,8 +51,9 @@ async function startServer() {
     // 2. Connect to MongoDB
     await connectDatabase(env.MONGODB_URI);
 
-    // 3. Initialize demo match & recover any pending predictions/commentary
+    // 3. Initialize demo match, initial World Cup history & recover pending jobs
     const demoMatch = await ensureDemoMatch();
+    await ensureInitialWorldCupHistory();
     await recoverPendingPredictions(demoMatch.matchId);
     recoverPendingCommentary(demoMatch.matchId).catch((err) => {
       console.error('[Commentary] Startup recovery error:', err.message);

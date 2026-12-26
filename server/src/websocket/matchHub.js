@@ -30,6 +30,13 @@ export function formatBallMessage(ball, match = null) {
     ...(match
       ? {
           match: {
+            title: match.title,
+            venue: match.venue,
+            matchNumber: match.matchNumber,
+            scheduleIndex: match.scheduleIndex,
+            teamA: match.teamA,
+            teamB: match.teamB,
+            toss: match.toss,
             status: match.status,
             currentInnings: match.currentInnings,
             battingTeam: match.battingTeam,
@@ -45,6 +52,9 @@ export function formatBallMessage(ball, match = null) {
             currentBowler: match.currentBowler,
             inningsStats: match.inningsStats || [],
             inningsSummaries: match.inningsSummaries || [],
+            ...((match.scoreboard?.legalBalls || 0) <= 1 && (match.currentInnings || 1) === 1
+              ? { squads: match.squads || {} }
+              : {}),
           },
         }
       : {}),
@@ -93,6 +103,8 @@ export class MatchHub {
     } else if (ev.type === 'chat:message') {
       this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
     } else if (ev.type === 'innings:summary') {
+      this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
+    } else if (ev.type === 'schedule:update') {
       this.#broadcastRoomPayload(ev.matchId, JSON.stringify(ev));
     }
   }
@@ -293,6 +305,19 @@ export class MatchHub {
       type: 'innings:summary',
       matchId,
       data: summary,
+    };
+    this.#broadcastRoomPayload(matchId, JSON.stringify(event));
+    this.#publishRemote(event);
+  }
+
+  /**
+   * Broadcasts a schedule:update event when demo transitions to the next World Cup match.
+   */
+  broadcastScheduleUpdate(matchId, data) {
+    const event = {
+      type: 'schedule:update',
+      matchId,
+      data,
     };
     this.#broadcastRoomPayload(matchId, JSON.stringify(event));
     this.#publishRemote(event);

@@ -1,5 +1,6 @@
 import { Wifi, WifiOff, RefreshCw, Bell, BellOff } from 'lucide-react';
 import LiveStats from './LiveStats';
+import TeamFlag from './TeamFlag';
 import { calculateWinProbability } from './WinProbabilityBar';
 import WinProbabilityBar from './WinProbabilityBar';
 
@@ -68,12 +69,16 @@ export default function Scoreboard({
   const latestBall = recentBalls[recentBalls.length - 1];
 
   const winnerMatch = celebrationMatch || (match.status === 'completed' ? match : null);
+  const wTeamAShort = (winnerMatch?.teamA?.shortName || teamAShort).toUpperCase();
+  const wTeamAName = (winnerMatch?.teamA?.name || teamAName).toLowerCase();
+  const wTeamBShort = (winnerMatch?.teamB?.shortName || teamBShort).toUpperCase();
+  const wTeamBName = (winnerMatch?.teamB?.name || teamBName).toLowerCase();
   const winnerLower = (winnerMatch?.winner || '').toLowerCase();
   const winningShort =
-    winnerLower.includes('aus') || winnerLower.includes('australia')
-      ? teamBShort.toUpperCase()
-      : winnerLower.includes('ind') || winnerLower.includes('india')
-      ? teamAShort.toUpperCase()
+    winnerLower.includes(wTeamBShort.toLowerCase()) || winnerLower.includes(wTeamBName)
+      ? wTeamBShort
+      : winnerLower.includes(wTeamAShort.toLowerCase()) || winnerLower.includes(wTeamAName)
+      ? wTeamAShort
       : null;
 
   // Compute Player of the Match from the winning team when match is completed
@@ -107,10 +112,7 @@ export default function Scoreboard({
     }
   }
 
-  const winnerFlag =
-    winningShort === teamBShort.toUpperCase()
-      ? '/images/flag-aus.png'
-      : '/images/flag-ind.png';
+  const winnerTeamShort = winningShort || wTeamAShort;
   const currentInningsBalls = recentBalls.filter(
     (b) =>
       (!match.matchCycleId || !b.matchCycleId || b.matchCycleId === match.matchCycleId) &&
@@ -155,6 +157,8 @@ export default function Scoreboard({
             </span>
             <span className="text-xs text-slate-400">
               Innings {currentInnings}
+              {match.matchNumber ? ` • Match #${match.matchNumber}` : ''}
+              {match.venue ? ` • ${match.venue}` : ''}
             </span>
           </div>
           <h1 className="mt-1.5 text-base sm:text-lg font-semibold text-slate-100">
@@ -237,7 +241,6 @@ export default function Scoreboard({
             const name = isA ? teamAName : teamBName;
             const short = isA ? teamAShort : teamBShort;
             const isBatting = isA ? isTeamABatting : isTeamBBatting;
-            const flagSrc = short.toUpperCase() === 'AUS' ? '/images/flag-aus.png' : '/images/flag-ind.png';
 
             return (
               <div
@@ -250,9 +253,9 @@ export default function Scoreboard({
                     : 'border-white/[0.08] bg-slate-950/45'
                 }`}
               >
-                <img
-                  src={flagSrc}
-                  alt={`${name} flag`}
+                <TeamFlag
+                  shortName={short}
+                  name={name}
                   className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-white/20 shrink-0 shadow-md"
                 />
                 <div className="min-w-0 flex-1">
@@ -314,9 +317,9 @@ export default function Scoreboard({
           {winnerMatch?.winner ? (
             <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center gap-2.5 rounded-xl bg-[#00E676]/15 border border-[#00E676]/40 px-3 py-1.5">
-                <img
-                  src={winnerFlag}
-                  alt="Winner flag"
+                <TeamFlag
+                  shortName={winnerTeamShort}
+                  name="Winner"
                   className="w-7 h-7 rounded-full object-cover border border-white/25"
                 />
                 <span className="text-sm sm:text-base font-extrabold text-[#00E676]">

@@ -10,13 +10,20 @@ export async function createRedisPubSub(
   redisUrl,
   { channel = DEFAULT_CHANNEL, onMessage } = {}
 ) {
-  const pub = new Redis(redisUrl, {
+  const isTls = redisUrl.startsWith('rediss://');
+  const sharedOpts = {
     lazyConnect: true,
+    enableReadyCheck: false,
+    keepAlive: 15000,
+    ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+  };
+  const pub = new Redis(redisUrl, {
+    ...sharedOpts,
     maxRetriesPerRequest: 2,
   });
   const sub = new Redis(redisUrl, {
-    lazyConnect: true,
-    maxRetriesPerRequest: 2,
+    ...sharedOpts,
+    maxRetriesPerRequest: null,
   });
 
   pub.on('error', (err) => {
@@ -25,8 +32,6 @@ export async function createRedisPubSub(
   sub.on('error', (err) => {
     console.warn('[Redis:sub] Error:', err.message);
   });
-
-  await Promise.all([pub.connect(), sub.connect()]);
 
   sub.on('message', (incomingChannel, raw) => {
     if (incomingChannel !== channel || !onMessage) return;
@@ -38,8 +43,14 @@ export async function createRedisPubSub(
     }
   });
 
+  await Promise.all([pub.connect(), sub.connect()]);
   await sub.subscribe(channel);
   console.log(`[Redis] Subscribed to pub/sub channel "${channel}"`);
+
+  // Automatically re-subscribe if Upstash drops & ioredis reconnects the socket
+  sub.on('ready', () => {
+    sub.subscribe(channel).catch(() => {});
+  });
 
   return {
     async publish(payload) {

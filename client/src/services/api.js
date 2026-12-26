@@ -49,6 +49,8 @@ export const signupApi = (payload) => api.post('/auth/signup', payload).then((r)
 export const loginApi = (payload) => api.post('/auth/login', payload).then((r) => r.data);
 
 // Matches & Balls
+export const getMatchesApi = () => api.get('/matches').then((r) => r.data);
+
 export const getMatchApi = (matchId = 'demo') =>
   api.get(`/matches/${matchId}`).then((r) => r.data);
 

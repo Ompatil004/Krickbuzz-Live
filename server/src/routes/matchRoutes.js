@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   listMatches,
+  getSchedule,
   getMatchById,
   getMatchBalls,
   simulateMatchBall,
@@ -21,6 +22,7 @@ import { requireRole } from '../middleware/roleMiddleware.js';
 const router = Router();
 
 router.get('/', listMatches);
+router.get('/schedule', getSchedule);
 router.get('/:id', getMatchById);
 router.get('/:id/balls', getMatchBalls);
 router.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchBall);

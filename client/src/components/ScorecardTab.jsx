@@ -9,7 +9,9 @@ export default function ScorecardTab({ match }) {
     (i) => i.inningsNumber === selectedInnings
   );
 
-  const teamKey = innStat?.battingTeam || (selectedInnings === 1 ? 'IND' : 'AUS');
+  const teamAShort = match.teamA?.shortName || 'IND';
+  const teamBShort = match.teamB?.shortName || 'AUS';
+  const teamKey = innStat?.battingTeam || (selectedInnings === 1 ? teamAShort : teamBShort);
   const squad = (match.squads?.[teamKey] || []).filter((p) => p.inPlayingXI !== false);
   const battedNames = new Set((innStat?.batting || []).map((b) => b.name));
   const didNotBat = squad.filter((p) => !battedNames.has(p.name)).map((p) => p.name);
@@ -27,8 +29,8 @@ export default function ScorecardTab({ match }) {
             (num === 1
               ? match.firstInningsScore?.battingTeam ||
                 (match.currentInnings === 1 ? match.battingTeam : match.bowlingTeam) ||
-                'IND'
-              : (match.currentInnings === 2 ? match.battingTeam : match.bowlingTeam) || 'AUS');
+                teamAShort
+              : (match.currentInnings === 2 ? match.battingTeam : match.bowlingTeam) || teamBShort);
           return (
             <button
               key={num}

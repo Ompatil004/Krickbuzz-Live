@@ -2,11 +2,24 @@ import Match from '../models/Match.js';
 import Ball from '../models/Ball.js';
 import { simulateSingleBall } from '../simulator/ballSimulator.js';
 import { matchHub } from '../websocket/matchHub.js';
+import { getWorldCupSchedule } from '../services/matchInitService.js';
 
 export async function listMatches(_req, res, next) {
   try {
     const matches = await Match.find({}).sort({ createdAt: 1 }).lean();
-    return res.status(200).json({ matches });
+    const demo = matches.find((m) => m.matchId === 'demo') || matches[0] || null;
+    const schedule = await getWorldCupSchedule(demo);
+    return res.status(200).json({ matches, schedule });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getSchedule(_req, res, next) {
+  try {
+    const demo = await Match.findOne({ matchId: 'demo' }).lean();
+    const schedule = await getWorldCupSchedule(demo);
+    return res.status(200).json(schedule);
   } catch (err) {
     return next(err);
   }

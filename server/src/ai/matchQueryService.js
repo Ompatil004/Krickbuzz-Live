@@ -178,10 +178,9 @@ export async function executeMatchQuery(matchId, question) {
           grounded: true,
         };
       }
-      const allSquad = [
-        ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: 'IND' })),
-        ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: 'AUS' })),
-      ];
+      const allSquad = Object.entries(match.squads || {}).flatMap(([teamName, list]) =>
+        (list || []).map((p) => ({ ...p, teamName }))
+      );
       const squadPlayer = allSquad.find((p) => regex.test(p.name));
       if (squadPlayer) {
         return {
@@ -217,10 +216,9 @@ export async function executeMatchQuery(matchId, question) {
           grounded: true,
         };
       }
-      const allSquad = [
-        ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: 'IND' })),
-        ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: 'AUS' })),
-      ];
+      const allSquad = Object.entries(match.squads || {}).flatMap(([teamName, list]) =>
+        (list || []).map((p) => ({ ...p, teamName }))
+      );
       const squadPlayer = allSquad.find((p) => regex.test(p.name));
       if (squadPlayer) {
         return {
@@ -316,10 +314,13 @@ export async function executeMatchQuery(matchId, question) {
       }
 
       if (/\bplaying\b|\bxi\b|\bsquad\b/.test(normalizedQ) && match?.squads) {
-        const allPlayers = [
-          ...(match.squads.IND || []).map((p) => ({ ...p, teamName: match.teamA?.name || 'India' })),
-          ...(match.squads.AUS || []).map((p) => ({ ...p, teamName: match.teamB?.name || 'Australia' })),
-        ];
+        const teamMap = {
+          [match.teamA?.shortName || 'IND']: match.teamA?.name || 'India',
+          [match.teamB?.shortName || 'AUS']: match.teamB?.name || 'Australia',
+        };
+        const allPlayers = Object.entries(match.squads).flatMap(([k, list]) =>
+          (list || []).map((p) => ({ ...p, teamName: teamMap[k] || k }))
+        );
         const matched = allPlayers.find((p) => {
           const nameLower = (p.name || '').toLowerCase();
           const parts = nameLower.replace(/\./g, ' ').split(/\s+/).filter((w) => w.length >= 3);
@@ -378,10 +379,9 @@ export async function executeMatchQuery(matchId, question) {
           return { answer: `${parts.join('. ')}.`, grounded: true };
         }
 
-        const squadPlayers = [
-          ...(match.squads?.IND || []).map((p) => ({ ...p, teamName: match.teamA?.shortName || 'IND' })),
-          ...(match.squads?.AUS || []).map((p) => ({ ...p, teamName: match.teamB?.shortName || 'AUS' })),
-        ];
+        const squadPlayers = Object.entries(match.squads || {}).flatMap(([teamName, list]) =>
+          (list || []).map((p) => ({ ...p, teamName }))
+        );
         const squadHit = squadPlayers.find((p) => matchName(p.name));
         if (squadHit) {
           return {
@@ -430,8 +430,19 @@ export async function executeMatchQuery(matchId, question) {
       }
 
       // Check if the question is cricket/match-related; if so, answer using grounded live match context + AI
+      const dynamicSquadMatch = Object.values(match.squads || {})
+        .flat()
+        .some((p) =>
+          (p.name || '')
+            .toLowerCase()
+            .replace(/\./g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 3)
+            .some((part) => qLower.includes(part))
+        );
       const isMatchRelated =
-        /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|rohit|virat|kohli|sharma|gill|starc|bumrah|cummins|pandya|rahul|yadav|jadeja|siraj|head|marsh|smith|maxwell|stoinis|zampa|hazlewood)\b/.test(
+        dynamicSquadMatch ||
+        /\b(match|score|run|runs|wicket|wickets|over|overs|bat|batting|bowl|bowling|toss|target|win|winning|chase|striker|bowler|batter|player|india|ind|australia|aus|england|eng|south africa|sa|new zealand|nz|sri lanka|sl|bangladesh|ban|afghanistan|afg|west indies|wi|captain|keeper|squad|xi|boundary|four|six|extra|wide|noball|crr|rrr|rate|innings|venue|world cup|schedule|rohit|virat|kohli|sharma|gill|starc|bumrah|cummins|pandya|rahul|yadav|jadeja|siraj)\b/.test(
           qLower
         );
       if (!isMatchRelated) {
@@ -451,7 +462,7 @@ export async function executeMatchQuery(matchId, question) {
           .join(', ');
         return `Innings ${inn.inningsNumber} (${inn.battingTeam} vs ${inn.bowlingTeam}): Batting [${bats || 'none'}] Bowling [${bowls || 'none'}]`;
       });
-      const squadMeta = ['IND', 'AUS']
+      const squadMeta = Object.keys(match.squads || {})
         .map((k) => {
           const list = (match.squads?.[k] || []).filter((p) => p.inPlayingXI !== false);
           if (!list.length) return '';

@@ -1,7 +1,7 @@
 import Match from '../models/Match.js';
 import Ball from '../models/Ball.js';
 import { scoreCompletedOver } from './predictionService.js';
-import { DEMO_SQUADS } from '../simulator/squads.js';
+import { DEMO_SQUADS, getSquadForTeam } from '../simulator/squads.js';
 
 // Per-match promise queue to serialize sequence generation and scoreboard updates
 const matchQueues = new Map();
@@ -118,9 +118,10 @@ export function persistAndScoreBall(matchId, generateBallFn) {
         err.statusCode = 400;
         throw err;
       }
-      const bowlingTeamKey = match.bowlingTeam || 'AUS';
-      const squads = match.squads && match.squads.IND ? match.squads : DEMO_SQUADS;
-      const bowlingSquad = squads[bowlingTeamKey] || DEMO_SQUADS.AUS;
+      const bowlingTeamKey = match.bowlingTeam || match.teamB?.shortName || 'AUS';
+      const squads =
+        match.squads && Object.keys(match.squads).length >= 2 ? match.squads : DEMO_SQUADS;
+      const bowlingSquad = squads[bowlingTeamKey] || getSquadForTeam(bowlingTeamKey);
       const bowlers = bowlingSquad.filter(
         (p) => (p.role === 'Bowler' || p.role === 'All-Rounder') && p.inPlayingXI !== false
       );
@@ -161,11 +162,12 @@ export function persistAndScoreBall(matchId, generateBallFn) {
     match.scoreboard = applyBallToScoreboard(match.scoreboard, ball);
 
     // Update inningsStats for current innings
-    const battingTeamKey = match.battingTeam || 'IND';
-    const bowlingTeamKey = match.bowlingTeam || 'AUS';
-    const squads = match.squads && match.squads.IND ? match.squads : DEMO_SQUADS;
-    const battingSquad = squads[battingTeamKey] || DEMO_SQUADS.IND;
-    const bowlingSquad = squads[bowlingTeamKey] || DEMO_SQUADS.AUS;
+    const battingTeamKey = match.battingTeam || match.teamA?.shortName || 'IND';
+    const bowlingTeamKey = match.bowlingTeam || match.teamB?.shortName || 'AUS';
+    const squads =
+      match.squads && Object.keys(match.squads).length >= 2 ? match.squads : DEMO_SQUADS;
+    const battingSquad = squads[battingTeamKey] || getSquadForTeam(battingTeamKey);
+    const bowlingSquad = squads[bowlingTeamKey] || getSquadForTeam(bowlingTeamKey);
 
     const inningsList = Array.isArray(match.inningsStats) ? [...match.inningsStats] : [];
     let currentInnStat = inningsList.find((i) => i.inningsNumber === ball.innings);
@@ -286,19 +288,20 @@ export function persistAndScoreBall(matchId, generateBallFn) {
 
     if (match.currentInnings === 1 && inningsEnded) {
       endedInningsNumber = 1;
+      const prevBatting = match.battingTeam || match.teamA.shortName;
+      const prevBowling = match.bowlingTeam || match.teamB.shortName;
       match.firstInningsScore = {
+        battingTeam: prevBatting,
         runs: match.scoreboard.runs,
         wickets: match.scoreboard.wickets,
         overs: match.scoreboard.overs,
       };
       match.target = match.scoreboard.runs + 1;
       match.currentInnings = 2;
-      const prevBatting = match.battingTeam || match.teamA.shortName;
-      const prevBowling = match.bowlingTeam || match.teamB.shortName;
       match.battingTeam = prevBowling;
       match.bowlingTeam = prevBatting;
-      const nextBatSquad = squads[match.battingTeam] || DEMO_SQUADS.AUS;
-      const nextBowlSquad = squads[match.bowlingTeam] || DEMO_SQUADS.IND;
+      const nextBatSquad = squads[match.battingTeam] || getSquadForTeam(match.battingTeam);
+      const nextBowlSquad = squads[match.bowlingTeam] || getSquadForTeam(match.bowlingTeam);
       match.striker = nextBatSquad[0].name;
       match.nonStriker = nextBatSquad[1].name;
       const nextBowlers = nextBowlSquad.filter(

@@ -22,13 +22,66 @@ function getBadge(ball) {
   };
 }
 
-function pickVariant(variants, seq = 0) {
-  return variants[Math.abs(seq) % variants.length];
+function pickVariant(variants, ball) {
+  const seed = Math.abs(
+    (ball?.seq || 0) * 7 + (ball?.over || 0) * 3 + (ball?.ballInOver || 0)
+  );
+  return variants[seed % variants.length];
 }
 
 function formatFallbackCommentary(ball) {
-  const seq = ball.seq || 0;
   if (ball.wicket) {
+    if (ball.wicketType === 'bowled') {
+      return pickVariant(
+        [
+          `TIMBER! ${ball.bowler} rattles the stumps and ${ball.batter} has to walk back.`,
+          `Clean bowled! Right through the gate by ${ball.bowler} — ${ball.batter} departs.`,
+          `BOWLED HIM! ${ball.batter} misses a sharp nip-backer from ${ball.bowler} and hears the death rattle.`,
+          `Castled! ${ball.bowler} hits the top of off stump to send ${ball.batter} packing.`,
+        ],
+        ball
+      );
+    }
+    if (ball.wicketType === 'caught') {
+      return pickVariant(
+        [
+          `CAUGHT! ${ball.batter} skies one off ${ball.bowler} and the fielder makes no mistake.`,
+          `Edged and taken! ${ball.bowler} draws the outside edge and ${ball.batter} is gone.`,
+          `OUT! ${ball.batter} tries to clear the infield off ${ball.bowler} but holes out cleanly.`,
+          `Sharp catch! ${ball.bowler} outfoxes ${ball.batter} with a change of pace.`,
+        ],
+        ball
+      );
+    }
+    if (ball.wicketType === 'lbw') {
+      return pickVariant(
+        [
+          `LBW! ${ball.bowler} traps ${ball.batter} plumb in front — up goes the finger!`,
+          `OUT! Big shout from ${ball.bowler} and ${ball.batter} is pinned right on the back pad.`,
+          `Dead in front! ${ball.batter} plays across the line to ${ball.bowler} and walks back LBW.`,
+        ],
+        ball
+      );
+    }
+    if (ball.wicketType === 'runout') {
+      return pickVariant(
+        [
+          `RUN OUT! Direct hit from the deep and ${ball.batter} is caught well short of the crease.`,
+          `Huge mix-up in the middle! Brilliant throw catches ${ball.batter} short — run out.`,
+          `OUT! ${ball.batter} sets off for a risky single and pays the price with a sharp run out.`,
+        ],
+        ball
+      );
+    }
+    if (ball.wicketType === 'stumped') {
+      return pickVariant(
+        [
+          `STUMPED! ${ball.batter} charges down the track to ${ball.bowler} and gets beaten in flight.`,
+          `Lightning-quick glovework behind the stumps! ${ball.batter} dragged the back foot out off ${ball.bowler}.`,
+        ],
+        ball
+      );
+    }
     const dismissalText =
       ball.wicketType === 'runout' ? 'run out' : ball.wicketType || 'out';
     return pickVariant(
@@ -37,76 +90,130 @@ function formatFallbackCommentary(ball) {
         `OUT! ${ball.bowler} strikes — ${ball.batter} has to walk back (${dismissalText}).`,
         `Big breakthrough! ${ball.bowler} removes ${ball.batter} (${dismissalText}).`,
       ],
-      seq
+      ball
     );
   }
   if (ball.extraType === 'wide') {
     return pickVariant(
       [
-        `Wide ball from ${ball.bowler}. Extra run added.`,
-        `Straying down the leg side by ${ball.bowler}, called wide.`,
+        `Wide ball from ${ball.bowler}, drifting down the leg side.`,
+        `${ball.bowler} fires it well outside the off-stump tramline — called wide.`,
+        `Straying in line from ${ball.bowler}; the umpire stretches both arms for a wide.`,
+        `Too full and too wide outside off by ${ball.bowler}, extra run added.`,
       ],
-      seq
+      ball
     );
   }
   if (ball.extraType === 'noball') {
-    return `No-ball! ${ball.bowler} oversteps, ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} added.`;
+    return pickVariant(
+      [
+        `No-ball! ${ball.bowler} oversteps the popping crease, ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'} added.`,
+        `Siren sounds! ${ball.bowler} bowls a front-foot no-ball (${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}).`,
+        `Overstepped by ${ball.bowler} — free hit coming up next!`,
+      ],
+      ball
+    );
+  }
+  if (ball.extraType === 'bye' || ball.extraType === 'legbye') {
+    const label = ball.extraType === 'legbye' ? 'leg bye' : 'bye';
+    return pickVariant(
+      [
+        `Missed by ${ball.batter}, and they sneak ${ball.totalRuns} quick ${label}${ball.totalRuns === 1 ? '' : 's'}.`,
+        `Smart awareness from ${ball.batter} to pinch ${ball.totalRuns} ${label}${ball.totalRuns === 1 ? '' : 's'} off ${ball.bowler}.`,
+      ],
+      ball
+    );
   }
   if (ball.batterRuns === 6) {
     return pickVariant(
       [
-        `SIX! Massive hit by ${ball.batter} off ${ball.bowler}!`,
-        `MAXIMUM! ${ball.batter} launches ${ball.bowler} over the ropes!`,
-        `BOOM! Clean strike from ${ball.batter} — sails into the stands for 6!`,
+        `SIX! Massive hit by ${ball.batter} — sails effortlessly over long-on off ${ball.bowler}!`,
+        `MAXIMUM! ${ball.batter} picks the length early and launches ${ball.bowler} into the second tier!`,
+        `BOOM! Clean swing of the bat from ${ball.batter}, dispatched high over deep mid-wicket for 6!`,
+        `INTO THE CROWD! ${ball.batter} steps out and smokes ${ball.bowler} straight back down the ground!`,
+        `MONSTROUS! ${ball.batter} deposits a short ball from ${ball.bowler} deep beyond the square-leg fence!`,
+        `What a strike! ${ball.batter} holds the pose as ${ball.bowler} watches it sail over extra cover for six!`,
+        `HIGH AND HANDSOME! ${ball.batter} clears the front leg and sends ${ball.bowler} flying over cow corner!`,
+        `Effortless power from ${ball.batter} — whipped off the hips off ${ball.bowler} for a huge maximum!`,
       ],
-      seq
+      ball
     );
   }
   if (ball.batterRuns === 4) {
     return pickVariant(
       [
-        `FOUR! Crisp boundary by ${ball.batter} off ${ball.bowler}.`,
-        `FOUR! ${ball.batter} picks it up with a classic drive to the fence.`,
-        `SHOT! ${ball.batter} threads the gap for a boundary off ${ball.bowler}.`,
+        `FOUR! Crisp cover drive by ${ball.batter} off ${ball.bowler}, racing across the outfield.`,
+        `FOUR! ${ball.batter} threads the gap past backward point with clinical timing.`,
+        `SHOT! ${ball.batter} leans into it and drills ${ball.bowler} straight past mid-off for four!`,
+        `Classy wrists! ${ball.batter} flicks ${ball.bowler} effortlessly through mid-wicket to the fence.`,
+        `FOUR! Short and wide from ${ball.bowler}, and ${ball.batter} slashes it hard behind point.`,
+        `Pulled away in control! ${ball.batter} finds the deep square-leg boundary off ${ball.bowler}.`,
+        `Edged... and safe! ${ball.batter} gets a thick outside edge off ${ball.bowler} past slip for four.`,
+        `Lofted cleanly over the infield! ${ball.batter} beats the chasing fielder to collect four off ${ball.bowler}.`,
+        `Text-book straight drive! ${ball.batter} shows the full face of the bat to ${ball.bowler} for a boundary.`,
       ],
-      seq
+      ball
     );
   }
   if (ball.totalRuns === 0) {
     return pickVariant(
       [
-        `Dot ball. Tight bowling from ${ball.bowler} to ${ball.batter}.`,
-        `No run. ${ball.batter} defends solidly off ${ball.bowler}.`,
-        `Smart bowling by ${ball.bowler}, keeps ${ball.batter} quiet.`,
-        `Play and a miss! Good delivery from ${ball.bowler}.`,
+        `Dot ball. Tight line from ${ball.bowler}, ${ball.batter} defends solidly off the front foot.`,
+        `Beaten! ${ball.bowler} angles one across the outside edge and ${ball.batter} plays and misses.`,
+        `No run. ${ball.batter} punches it crisply off ${ball.bowler}, straight to extra cover.`,
+        `Sharp bowling from ${ball.bowler} on a hard length — ${ball.batter} can only block it back down the pitch.`,
+        `Slower delivery deceives ${ball.batter}, tapped gently back to ${ball.bowler} for no run.`,
+        `Good carry to the keeper! ${ball.batter} shoulders arms and leaves ${ball.bowler} outside off.`,
+        `Cramped for room by ${ball.bowler}, ${ball.batter} tucks it straight to short mid-wicket.`,
+        `Solid defense right under the eyes by ${ball.batter} — ${ball.bowler} builds dot-ball pressure.`,
+        `Firm push toward mid-off from ${ball.batter}, well fielded inside the circle to save the single.`,
+        `Beats the inside edge! ${ball.bowler} gets subtle movement back in and keeps ${ball.batter} quiet.`,
       ],
-      seq
+      ball
     );
   }
   if (ball.totalRuns === 1) {
     return pickVariant(
       [
-        `Single. Good running between the wickets by ${ball.batter}.`,
-        `Tucked away to mid-wicket for a quick single by ${ball.batter}.`,
-        `${ball.batter} rotates the strike with a smart single off ${ball.bowler}.`,
-        `Pushed into the gap for one by ${ball.batter}.`,
+        `Tapped into the cover gap with soft hands by ${ball.batter} for a brisk single.`,
+        `Tucked neatly off the pads to deep square leg — ${ball.batter} rotates the strike.`,
+        `${ball.batter} drops it at his feet and calls early to pinch a sharp single off ${ball.bowler}.`,
+        `Punched firmly down to long-on by ${ball.batter} for an easy single.`,
+        `Guided with an open bat face down to third man by ${ball.batter} for one.`,
+        `Quick single! ${ball.batter} pushes ${ball.bowler} toward mid-off and sprints through before the throw.`,
+        `Glanced fine past leg slip by ${ball.batter}, swept up in the deep for a single.`,
+        `${ball.batter} works ${ball.bowler} through mid-wicket with calm wrists to keep the scoreboard ticking.`,
+        `Driven smoothly to sweeper cover by ${ball.batter} — just a single.`,
+        `Short-arm jab into the leg side by ${ball.batter}, cleanly fielded at deep mid-wicket for one.`,
       ],
-      seq
+      ball
     );
   }
   if (ball.totalRuns === 2) {
     return pickVariant(
       [
-        `Two runs! ${ball.batter} places it into the gap.`,
-        `Good hustle! ${ball.batter} comes back for a comfortable two.`,
+        `Two runs! ${ball.batter} threads it into the deep cover pocket and pushes hard for the second.`,
+        `Good hustle between the wickets! ${ball.batter} flicks ${ball.bowler} into deep square leg for a comfortable two.`,
+        `Placed neatly behind square by ${ball.batter} — sharp running turns one into two.`,
+        `${ball.batter} punches ${ball.bowler} past mid-off; long chase in the outfield brings back two runs.`,
+        `Whipped firmly through mid-wicket by ${ball.batter}, well cut off near the rope to keep it to two.`,
+        `Clever placement into the vacant leg-side pocket by ${ball.batter} for a quick brace.`,
       ],
-      seq
+      ball
     );
   }
   if (ball.totalRuns === 3) {
-    return `Three runs! Great hustle between the wickets by ${ball.batter}.`;
+    return pickVariant(
+      [
+        `Three runs! Superb timing by ${ball.batter}, chased down right on the boundary cushion.`,
+        `Great athleticism! ${ball.batter} drives ${ball.bowler} through extra cover and sprints back for three.`,
+        `Stopped inches inside the rope! ${ball.batter} collects three well-run runs off ${ball.bowler}.`,
+        `Lovely placement into the deep outfield by ${ball.batter} — effortless running yields three.`,
+      ],
+      ball
+    );
   }
-  return `${ball.totalRuns} runs scored by ${ball.batter}.`;
+  return `${ball.totalRuns} runs scored by ${ball.batter} off ${ball.bowler}.`;
 }
 
 export default function BallFeed({

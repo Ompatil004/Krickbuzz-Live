@@ -77,6 +77,7 @@ const matchSchema = new mongoose.Schema(
       default: null,
     },
     firstInningsScore: {
+      battingTeam: { type: String, default: '' },
       runs: { type: Number, default: 0 },
       wickets: { type: Number, default: 0 },
       overs: { type: String, default: '0.0' },
@@ -84,6 +85,18 @@ const matchSchema = new mongoose.Schema(
     matchCycleId: {
       type: Number,
       default: 1,
+    },
+    scheduleIndex: {
+      type: Number,
+      default: 0,
+    },
+    matchNumber: {
+      type: Number,
+      default: 1,
+    },
+    venue: {
+      type: String,
+      default: 'Narendra Modi Stadium, Ahmedabad',
     },
     lastSeq: {
       type: Number,
