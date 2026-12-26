@@ -13,7 +13,28 @@ export default function ScorecardTab({ match }) {
   const teamBShort = match.teamB?.shortName || 'AUS';
   const teamKey = innStat?.battingTeam || (selectedInnings === 1 ? teamAShort : teamBShort);
   const squad = (match.squads?.[teamKey] || []).filter((p) => p.inPlayingXI !== false);
-  const battedNames = new Set((innStat?.batting || []).map((b) => b.name));
+
+  const rawBatting = innStat?.batting || [];
+  const activeCreaseNames =
+    innStat && selectedInnings === (match.currentInnings || 1) && match.status === 'live'
+      ? [match.striker, match.nonStriker].filter(Boolean)
+      : [];
+
+  const displayBatting = [...rawBatting];
+  for (const creaseName of activeCreaseNames) {
+    if (!displayBatting.some((b) => b.name === creaseName)) {
+      displayBatting.push({
+        name: creaseName,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        dismissal: 'not out',
+      });
+    }
+  }
+
+  const battedNames = new Set(displayBatting.map((b) => b.name));
   const didNotBat = squad.filter((p) => !battedNames.has(p.name)).map((p) => p.name);
 
   const calcSR = (r, b) => (b > 0 ? ((r / b) * 100).toFixed(1) : '0.0');
@@ -96,7 +117,7 @@ export default function ScorecardTab({ match }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {innStat.batting.map((b) => (
+                {displayBatting.map((b) => (
                   <tr key={b.name} className="text-slate-200">
                     <td className="py-2 pr-3">
                       <div className="font-medium">{b.name}</div>

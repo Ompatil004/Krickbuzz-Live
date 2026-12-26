@@ -14,6 +14,9 @@ export default function FanChat({
   error,
   onMessageSent,
   onOpenAuth,
+  isVisible = true,
+  connectionStatus = 'live',
+  sectionId,
 }) {
   const { isAuthenticated, user } = useAuth();
   const [text, setText] = useState('');
@@ -58,12 +61,13 @@ export default function FanChat({
   }, []);
 
   useEffect(() => {
+    if (!isVisible) return;
     if (stickToBottomRef.current) {
       scrollToBottom();
     } else if (messages.length > 0) {
       setShowJumpButton(true);
     }
-  }, [messages.length]);
+  }, [messages.length, isVisible]);
 
   const isAdmin = user?.role === 'admin';
 
@@ -114,8 +118,9 @@ export default function FanChat({
 
   return (
     <section
+      id={sectionId}
       aria-label="Fan Chat"
-      className="kb-card rounded-2xl p-4 sm:p-5 flex flex-col h-full relative"
+      className="kb-card rounded-2xl p-4 sm:p-5 flex flex-col h-full relative scroll-mt-20 scroll-mb-24"
     >
       <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
         <div className="flex items-center gap-2">
@@ -125,10 +130,16 @@ export default function FanChat({
             <p className="text-[11px] text-[#A8B3C2]">Live crowd reactions</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-[#00E676] border border-emerald-400/30">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
-          Live
-        </span>
+        {connectionStatus === 'live' ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-[#00E676] border border-emerald-400/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
+            Live
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">
+            {connectionStatus === 'reconnecting' ? 'Reconnecting' : 'Offline'}
+          </span>
+        )}
       </div>
 
       <div className="relative flex-1 min-h-0 flex flex-col mt-2.5">
@@ -221,7 +232,7 @@ export default function FanChat({
           <p className="text-xs text-[#A8B3C2]">Admin accounts cannot post in fan chat.</p>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto kb-no-scrollbar pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               {QUICK_CHEERS.map((chip) => (
                 <button
                   key={chip}

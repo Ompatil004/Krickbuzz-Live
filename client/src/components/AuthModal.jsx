@@ -72,26 +72,32 @@ export default function AuthModal({ isOpen, onClose }) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           {mode === 'signup' && (
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="auth-name" className="block text-xs font-medium text-slate-300 mb-1">
                 Name
               </label>
               <input
+                id="auth-name"
+                name="name"
                 type="text"
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                placeholder="Om Patil"
+                placeholder="Enter your name"
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
+            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">
               Email
             </label>
             <input
+              id="auth-email"
+              name="email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -101,11 +107,14 @@ export default function AuthModal({ isOpen, onClose }) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
+            <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">
               Password
             </label>
             <input
+              id="auth-password"
+              name="password"
               type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

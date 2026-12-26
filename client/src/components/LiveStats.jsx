@@ -37,12 +37,12 @@ export default function LiveStats({ match }) {
   const calcEcon = (r, b) => (b > 0 ? (r / (b / 6)).toFixed(2) : '0.00');
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-transparent">
-      <div className="bg-transparent">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 bg-transparent">
+      <div className="bg-transparent min-w-0">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs text-slate-400 border-b border-slate-800">
-              <th className="py-1.5 text-left font-medium">Batter</th>
+              <th className="py-1.5 text-left font-medium pr-2">Batter</th>
               <th className="py-1.5 text-right font-medium">R</th>
               <th className="py-1.5 text-right font-medium">B</th>
               <th className="py-1.5 text-right font-medium">4s</th>
@@ -56,7 +56,7 @@ export default function LiveStats({ match }) {
               { ...nonStrikerStat, isStriker: false },
             ].map((b) => (
               <tr key={b.name} className="text-slate-200">
-                <td className="py-2 font-medium">
+                <td className="py-2 pr-2 font-medium max-w-[140px] truncate">
                   {b.name}
                   {b.isStriker && <span className="text-emerald-400 ml-1">*</span>}
                 </td>

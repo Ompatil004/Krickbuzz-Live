@@ -54,7 +54,11 @@ export function useMatchSocket(
 
     function connect() {
       if (unmounted) return;
-      setConnectionStatus(retriesRef.current > 0 ? 'reconnecting' : 'reconnecting');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setConnectionStatus('disconnected');
+        return;
+      }
+      setConnectionStatus('reconnecting');
 
       const baseUrl = getWsBaseUrl();
       const url = `${baseUrl}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`;
@@ -94,6 +98,9 @@ export function useMatchSocket(
       ws.onclose = () => {
         if (unmounted) return;
         setConnectionStatus('disconnected');
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return;
+        }
         const delay = Math.min(1000 * Math.pow(2, retriesRef.current), 15000);
         retriesRef.current += 1;
         reconnectTimer = setTimeout(() => {
@@ -109,10 +116,36 @@ export function useMatchSocket(
       };
     }
 
+    function handleOffline() {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      setConnectionStatus('disconnected');
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        ws.close();
+      }
+    }
+
+    function handleOnline() {
+      if (unmounted) return;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      retriesRef.current = 0;
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        connect();
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', handleOffline);
+      window.addEventListener('online', handleOnline);
+    }
+
     connect();
 
     return () => {
       unmounted = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('online', handleOnline);
+      }
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (ws) {
         ws.onmessage = null;

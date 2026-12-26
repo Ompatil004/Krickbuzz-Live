@@ -19,7 +19,7 @@ import { FUNKY_AVATARS, getUserAvatar, setUserAvatar } from '../utils/avatars';
 const NAV_ITEMS = [
   { id: 'live', label: 'Home', icon: Home },
   { id: 'schedule', label: 'Match Schedule', icon: Tv, badge: '1' },
-  { id: 'predictions', label: 'Leaderboard', icon: Trophy },
+  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   { id: 'ask', label: 'Ask Match', icon: Sparkles },
   { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
 ];
@@ -44,6 +44,7 @@ export default function MainLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState('');
+  const [connectionStatus, setConnectionStatus] = useState('live');
 
   useEffect(() => {
     const onTabChanged = (e) => {
@@ -51,8 +52,17 @@ export default function MainLayout() {
         setActiveNav(e.detail);
       }
     };
+    const onConnectionChanged = (e) => {
+      if (e.detail) {
+        setConnectionStatus(e.detail);
+      }
+    };
     window.addEventListener('kb:tab-changed', onTabChanged);
-    return () => window.removeEventListener('kb:tab-changed', onTabChanged);
+    window.addEventListener('kb:connection-status', onConnectionChanged);
+    return () => {
+      window.removeEventListener('kb:tab-changed', onTabChanged);
+      window.removeEventListener('kb:connection-status', onConnectionChanged);
+    };
   }, []);
 
   const handleSelectSection = (sectionId) => {
@@ -237,6 +247,7 @@ export default function MainLayout() {
                 if (searchMatches.length > 0) {
                   handleSelectSection(searchMatches[0].tab);
                   setSearchQuery('');
+                  setSearchOpen(false);
                 }
               }}
             >
@@ -286,10 +297,16 @@ export default function MainLayout() {
             </form>
 
             <div className="flex items-center gap-2.5">
-              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-xs font-semibold text-[#00E676]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
-                Live
-              </span>
+              {connectionStatus === 'live' ? (
+                <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-xs font-semibold text-[#00E676]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#00E676] animate-pulse" />
+                  Live
+                </span>
+              ) : (
+                <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-1 text-xs font-semibold text-amber-300">
+                  {connectionStatus === 'reconnecting' ? 'Reconnecting' : 'Offline'}
+                </span>
+              )}
 
               {isAuthenticated ? (
                 <div className="flex items-center gap-2 lg:hidden">

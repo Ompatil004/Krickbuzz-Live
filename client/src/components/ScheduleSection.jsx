@@ -11,7 +11,7 @@ const FILTERS = [
 export default function ScheduleSection({ schedule, match }) {
   const [filter, setFilter] = useState('all');
 
-  const liveMatch = schedule?.live || match;
+  const liveMatch = match || schedule?.live;
   const upcoming = schedule?.upcoming || [];
   const past = (schedule?.past || []).slice(0, 5);
 
@@ -185,33 +185,51 @@ export default function ScheduleSection({ schedule, match }) {
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <TeamFlag
-                        shortName={pm.firstInningsScore?.battingTeam || pm.teamA?.shortName || 'IND'}
-                        name={pm.teamA?.name || 'India'}
-                        className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
-                      />
-                      <span className="text-xs font-bold text-white">
-                        {pm.firstInningsScore?.battingTeam || pm.teamA?.shortName || 'IND'}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-200">
-                        {pm.firstInningsScore?.runs ?? 0}/{pm.firstInningsScore?.wickets ?? 0} ({pm.firstInningsScore?.overs || '20.0'})
-                      </span>
-                    </div>
+                    {(() => {
+                      const firstShort =
+                        pm.firstInningsScore?.battingTeam || pm.teamA?.shortName || 'IND';
+                      const firstName =
+                        firstShort === pm.teamB?.shortName
+                          ? pm.teamB?.name || firstShort
+                          : pm.teamA?.name || firstShort;
+                      const secondShort =
+                        pm.secondInningsScore?.battingTeam || pm.teamB?.shortName || 'AUS';
+                      const secondName =
+                        secondShort === pm.teamA?.shortName
+                          ? pm.teamA?.name || secondShort
+                          : pm.teamB?.name || secondShort;
+                      return (
+                        <>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <TeamFlag
+                              shortName={firstShort}
+                              name={firstName}
+                              className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
+                            />
+                            <span className="text-xs font-bold text-white">
+                              {firstShort}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-200">
+                              {pm.firstInningsScore?.runs ?? 0}/{pm.firstInningsScore?.wickets ?? 0} ({pm.firstInningsScore?.overs || '20.0'})
+                            </span>
+                          </div>
 
-                    <div className="flex items-center gap-2 min-w-0">
-                      <TeamFlag
-                        shortName={pm.secondInningsScore?.battingTeam || pm.teamB?.shortName || 'AUS'}
-                        name={pm.teamB?.name || 'Australia'}
-                        className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
-                      />
-                      <span className="text-xs font-bold text-white">
-                        {pm.secondInningsScore?.battingTeam || pm.teamB?.shortName || 'AUS'}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-200">
-                        {pm.secondInningsScore?.runs ?? 0}/{pm.secondInningsScore?.wickets ?? 0} ({pm.secondInningsScore?.overs || '20.0'})
-                      </span>
-                    </div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <TeamFlag
+                              shortName={secondShort}
+                              name={secondName}
+                              className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
+                            />
+                            <span className="text-xs font-bold text-white">
+                              {secondShort}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-200">
+                              {pm.secondInningsScore?.runs ?? 0}/{pm.secondInningsScore?.wickets ?? 0} ({pm.secondInningsScore?.overs || '20.0'})
+                            </span>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A8B3C2] pt-1 border-t border-white/[0.06]">

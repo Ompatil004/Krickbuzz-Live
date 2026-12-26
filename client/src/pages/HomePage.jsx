@@ -55,6 +55,9 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [wakingUp, setWakingUp] = useState(false);
   const [offlineFallback, setOfflineFallback] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [wicketAlertsEnabled, setWicketAlertsEnabledState] = useState(() =>
@@ -81,9 +84,39 @@ export default function HomePage() {
   }, [activeTab]);
 
   useEffect(() => {
+    const onOffline = () => setIsOnline(false);
+    const onOnline = () => {
+      setIsOnline(true);
+      if (offlineFallback) {
+        setReloadKey((k) => k + 1);
+      }
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [offlineFallback]);
+
+  useEffect(() => {
     const onSelectTab = (e) => {
       if (e.detail === 'schedule') {
         document.getElementById('wc-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (e.detail === 'leaderboard') {
+        setActiveTab('predictions');
+        setTimeout(() => {
+          document.getElementById('leaderboard-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        return;
+      }
+      if (e.detail === 'chat') {
+        setActiveTab('chat');
+        setTimeout(() => {
+          document.getElementById('fan-chat-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 60);
         return;
       }
       if (e.detail && TABS.some((t) => t.id === e.detail)) {
@@ -201,10 +234,18 @@ export default function HomePage() {
     if (wicketAlertsRef.current) {
       persistWicketAlertsPref(false);
       setWicketAlertsEnabledState(false);
+      setWicketBanner('');
       return;
     }
-    await enableWicketAlerts();
+    const result = await enableWicketAlerts();
     setWicketAlertsEnabledState(true);
+    if (result?.permission === 'denied') {
+      setWicketBanner('Browser notifications are blocked — live wicket alerts will appear here in-app.');
+    } else {
+      setWicketBanner('Wicket alerts enabled for live dismissals.');
+    }
+    if (wicketTimerRef.current) clearTimeout(wicketTimerRef.current);
+    wicketTimerRef.current = setTimeout(() => setWicketBanner(''), 4500);
   }, []);
 
   const handleBall = useCallback((msg) => {
@@ -333,6 +374,15 @@ export default function HomePage() {
     onScheduleUpdate: handleScheduleUpdate,
   });
 
+  const effectiveConnectionStatus =
+    offlineFallback || !isOnline ? 'disconnected' : connectionStatus;
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('kb:connection-status', { detail: effectiveConnectionStatus })
+    );
+  }, [effectiveConnectionStatus]);
+
   if (loading) {
     return (
       <CricketLoader
@@ -383,7 +433,7 @@ export default function HomePage() {
           <Scoreboard
             match={match}
             recentBalls={balls}
-            connectionStatus={offlineFallback ? 'disconnected' : connectionStatus}
+            connectionStatus={effectiveConnectionStatus}
             wicketAlertsEnabled={wicketAlertsEnabled}
             onToggleWicketAlerts={handleToggleWicketAlerts}
             wicketBanner={wicketBanner}
@@ -398,6 +448,8 @@ export default function HomePage() {
             error=""
             onMessageSent={handleChatMessage}
             onOpenAuth={openAuthModal}
+            isVisible={activeTab !== 'chat'}
+            connectionStatus={effectiveConnectionStatus}
           />
         </div>
       </div>
@@ -512,12 +564,15 @@ export default function HomePage() {
       )}
       {activeTab === 'chat' && (
         <FanChat
+          sectionId="fan-chat-section"
           matchId={MATCH_ID}
           messages={chatMessages}
           loading={false}
           error=""
           onMessageSent={handleChatMessage}
           onOpenAuth={openAuthModal}
+          isVisible={activeTab === 'chat'}
+          connectionStatus={effectiveConnectionStatus}
         />
       )}
       {activeTab === 'ask' && <AskMatch matchId={MATCH_ID} />}

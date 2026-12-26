@@ -1,94 +1,100 @@
 # Krikbuzz Live — System Architecture
 
-## Overview
+## 1. High-Level System Diagram
 
-Krikbuzz Live is structured as an npm-workspaces monorepo with a clear separation between the React/Vite client (`client/`) and the Node.js/Express backend (`server/`).
+```mermaid
+flowchart TB
+    subgraph Clients["Clients (Mobile-First Web & Offline PWA)"]
+        UI["React + Vite SPA\n(Scoreboard, Predictions, Chat, Ask AI)"]
+        SW["Service Worker (sw.js)\n+ localStorage Offline Cache"]
+        Voice["Web Speech API\n+ Web Notifications"]
+        UI --- SW
+        UI --- Voice
+    end
 
+    subgraph RenderAPI["Backend Service (Node.js + Express + ws)"]
+        REST["Express REST API\n/api/health, /api/auth/*, /api/matches/*"]
+        WSHub["Native ws Hub\n/ws?matchId=demo&since=<seq>"]
+        Sim["Ball Simulator Loop (<=2.5s)\n+ Distributed Lease Lock"]
+        Queue["Per-Match Serialization Queue\n(enqueueForMatch)"]
+        Score["Scoring & Prediction Engine"]
+        AI["AI Gateway (Groq primary / Gemini fallback)\nSerialized Queue + Circuit Breaker + Fallbacks"]
+
+        Sim --> Queue
+        REST --> Queue
+        Queue --> Score
+        Score --> WSHub
+        Score -. async non-blocking .-> AI
+        AI -. commentary:update / innings:summary .-> WSHub
+    end
+
+    subgraph Data["Persistence & Horizontal Pub/Sub"]
+        Mongo[("MongoDB Atlas / Local\nusers, matches, balls,\npredictions, chatmessages, matchhistories")]
+        Redis[("Redis (Upstash / Local)\nioredis Pub/Sub\nkrikbuzz:ws:*")]
+    end
+
+    UI -- "HTTPS REST (Bearer JWT)" --> REST
+    UI <-- "WSS /ws?matchId=demo&since=seq" --> WSHub
+    REST --> Mongo
+    Score --> Mongo
+    AI --> Mongo
+    WSHub <--> Redis
 ```
-[ React + Vite Client ] <--- HTTP /api/* ---> [ Express API ] <--- Mongoose ---> [ MongoDB ]
-         ^                                            |
-         |-------------- WebSocket /ws ---------------|
-                        (ws library)
-```
 
-## Phase 1: Project Foundation (Current)
+### Component Overview
 
-- **Monorepo:** npm workspaces (`client`, `server`).
-- **Backend (`server/src/`):**
-  - `config/env.js`: Loads `.env` and validates required environment variables with Zod.
-  - `config/db.js`: Mongoose connection manager with explicit error logging.
-  - `middleware/errorHandler.js`: Centralized 404 and error-handling middleware.
-  - `controllers/healthController.js` & `routes/healthRoutes.js`: `GET /api/health` returning `{ "status": "ok" }`.
-- **Frontend (`client/src/`):**
-  - Mobile-first Tailwind CSS shell with React Router and an Axios client (`services/api.js`) wired to `/api`.
-- **Infrastructure:** `docker-compose.yml` for local MongoDB.
+- **Frontend (`client/`):** React + Vite SPA styled with Tailwind CSS. Maintains a single WebSocket connection (`useMatchSocket.js`) tracking `lastSeq` across reconnects, caches the latest match snapshot in `localStorage` + Service Worker (`public/sw.js`) for offline scorecard resilience, and offers Voice Ask the Match + live wicket alerts.
+- **REST & Auth Layer (`server/src/routes/`, `middleware/`):** Express API validated with Zod. Public signup enforces `role: "fan"`, `bcryptjs` hashes passwords, and `requireAuth` / `requireRole` protect fan predictions, fan chat, and admin simulation (`401`/`403`).
+- **Ball Simulator (`server/src/simulator/`):** Runs an async loop at `<=2.5s` cadence per live match with a MongoDB atomic lease (`simulatorOwner`, `simulatorLeaseUntil`) so scaled instances never double-bowl. Supports realistic 2-innings T20 play, toss, rotating India fixtures (excluding PAK), 1-minute post-match celebration pause, and `MatchHistory` archival.
+- **WebSocket Hub & Race-Free Replay (`server/src/websocket/matchHub.js`):**
+  1. New/reconnecting client connects to `/ws?matchId=<id>&since=<seq>`.
+  2. Client is registered in `replaying` state immediately so incoming live balls during the DB read are queued in a bounded `replayBuffer` (`500` items max).
+  3. Server fetches `Ball.find({ matchId, matchCycleId, seq: { $gt: since } }).sort({ seq: 1 })`.
+  4. Historical balls are sent in strict ascending `seq` order, then `replayBuffer` is sorted and deduplicated against `lastSentSeq` before flipping the socket to `live`.
+  5. Clients with `bufferedAmount > 1 MB` are closed to protect server memory.
 
-## Phase 2: Authentication, Authorization & Database Models (Current)
+---
 
-- **Authentication Flow:**
-  - `POST /api/auth/signup` and `POST /api/auth/login` validate payloads with Zod (`validators/authValidators.js`), normalize emails (lowercase + trim), hash/verify passwords with `bcryptjs`, and issue signed JWTs (`services/authService.js`).
-  - Public signup hardcodes `role: 'fan'` and ignores any client-supplied role.
-  - `passwordHash` is excluded from default Mongoose queries (`select: false`) and never returned in API responses.
-- **Authorization Flow:**
-  - `requireAuth` (`middleware/authMiddleware.js`) verifies the `Authorization: Bearer <token>` header, checks JWT signature/expiration, and loads the user into `req.user` (returning `401` on failure).
-  - `requireRole(...roles)` (`middleware/roleMiddleware.js`) enforces role-based access control (returning `403` when an authenticated `fan` accesses an `admin` route).
-  - Admin accounts are provisioned via `server/src/scripts/createAdmin.js` using environment variables.
-- **Database Models & Indexing (`server/src/models/`):**
-  - `User`: unique index on `email`.
-  - `Match`: unique index on `matchId` (supports `demo` and future matches) with embedded `scoreboard`.
-  - `Ball`: unique compound index on `{ matchId: 1, seq: 1 }` for globally ordered deliveries independent of over/ball numbering; `commentary` is nullable.
-  - `Prediction`: unique compound index on `{ userId: 1, matchId: 1, innings: 1, over: 1 }` to enforce one prediction per user per over.
-  - `ChatMessage`: compound index on `{ matchId: 1, createdAt: -1 }` for fast recent-message retrieval.
+## 2. Data Model (MongoDB / Mongoose)
 
-## Phase 3: Real-Time Cricket Engine, Simulator & WebSocket Hub (Current)
+| Collection (`Model`) | Purpose | Key Fields | Indexes |
+|---|---|---|---|
+| `users` (`User`) | Fan & Admin accounts | `name`, `email`, `passwordHash` (`select: false`), `role` (`fan` \| `admin`) | `{ email: 1 }` (`unique`) |
+| `matches` (`Match`) | Live & active match state | `matchId` (`demo`), `title`, `status`, `teamA`, `teamB`, `currentInnings`, `battingTeam`, `bowlingTeam`, `scoreboard` (`runs`, `wickets`, `legalBalls`, `overs`, `runRate`), `target`, `winner`, `firstInningsScore`, `matchCycleId`, `scheduleIndex`, `matchNumber`, `lastSeq`, `simulatorOwner`, `simulatorLeaseUntil`, `toss` | `{ matchId: 1 }` (`unique`) |
+| `balls` (`Ball`) | Immutable delivery feed | `matchId`, `matchCycleId`, `seq`, `innings`, `over`, `ballInOver`, `legalDelivery`, `batterRuns`, `extraType`, `extraRuns`, `totalRuns`, `wicket`, `wicketType`, `batter`, `bowler`, `commentary`, `commentaryStatus` | `{ matchId: 1, seq: 1 }` (`unique`) |
+| `predictions` (`Prediction`) | Over predictions & scores | `userId`, `matchId`, `matchCycleId`, `innings`, `over`, `bucket` (`0-5`, `6-10`, `11+`), `points`, `status` (`pending` \| `scored`), `actualRuns` | `{ userId: 1, matchId: 1, matchCycleId: 1, innings: 1, over: 1 }` (`unique`); `{ matchId: 1, matchCycleId: 1, innings: 1, over: 1, status: 1 }` |
+| `chatmessages` (`ChatMessage`) | Moderated fan chat | `userId`, `matchId`, `text`, `moderationStatus` (`approved` \| `flagged` \| `removed`), `createdAt` | `{ matchId: 1, createdAt: -1 }` |
+| `matchhistories` (`MatchHistory`) | Completed fixture archive | `matchId`, `matchCycleId`, `matchNumber`, `title`, `venue`, `teamA`, `teamB`, `toss`, `firstInningsScore`, `secondInningsScore`, `winner`, `playerOfTheMatch`, `inningsSummaries`, `completedAt` | `{ matchId: 1, matchCycleId: 1 }` (`unique`); `{ completedAt: -1 }` |
 
-- **Demo Match Initialization (`services/matchInitService.js`):**
-  - On startup, `ensureDemoMatch()` idempotently ensures `matchId: "demo"` (`India` vs `Australia`, `status: "live"`, `simulatorEnabled: true`) exists without overwriting existing scores or ball history.
-- **Ball Simulator (`simulator/ballGenerator.js`, `simulator/ballSimulator.js`):**
-  - Uses a serialized `setTimeout` async loop (2500ms interval) per `matchId` so deliveries never overlap.
-  - Errors are caught and logged without killing the simulator loop.
-- **Scoring & Consistency (`services/scoringService.js`):**
-  - Per-match promise queue serializes `seq` assignment, `Ball` persistence, and `Match.scoreboard` updates.
-  - `Ball` is persisted to MongoDB *before* `matchHub.broadcastBall()` is called; failed persistence never broadcasts.
-  - Overs use `floor(legalBalls / 6) + "." + (legalBalls % 6)`; run rate handles `legalBalls === 0` safely.
-- **WebSocket Hub & Replay Race-Condition Handling (`websocket/matchHub.js`, `websocket/websocketServer.js`):**
-  - Native `ws` server mounted at `/ws?matchId=demo&since=0`.
-  - On connect, clients are immediately registered in `replaying` mode. Live balls arriving during the MongoDB `Ball.find({ seq: { $gt: since } })` query are buffered in `replayBuffer` (capped at 500).
-  - Once historical balls are sent, `replayBuffer` is sorted, deduplicated against `lastSentSeq`, and flushed before switching to live mode.
-  - Includes 30s ping/pong heartbeat and 1 MB `bufferedAmount` slow-consumer protection.
-- **Multi-Instance Scaling (`websocket/redisPubSub.js`, `simulator/ballSimulator.js`):**
-  - Optional `REDIS_URL` enables a Redis pub/sub bridge across multiple backend instances, while `Match` uses atomic distributed leases (`simulatorOwner`, `simulatorLeaseUntil`) so concurrent servers never double-bowl.
+### Key Data Integrity Rules
+- **Monotonic Delivery Sequence:** `Ball.seq` is assigned inside `enqueueForMatch(matchId, ...)` and persisted *before* WebSocket broadcast (`persistAndScoreBall`). A DB failure never leaks phantom balls to clients.
+- **Exact Over Lock & Scoring:** `submitPrediction()` runs in the same `enqueueForMatch` serialization queue as ball persistence, eliminating race conditions when Over `N` bowls its first delivery. Scoring uses atomic `findOneAndUpdate({ _id, status: 'pending' }, ...)` to guarantee no duplicate points.
+- **Cycle Isolation:** `matchCycleId` increments whenever the endless demo loop rotates to the next fixture, allowing over numbers (`0..19`) and leaderboard/schedule history to coexist cleanly across matches.
 
-## Phase 4: Cricket Predictions & Live Leaderboard (Current)
+---
 
-- **Prediction Lifecycle & Over Locking (`services/predictionService.js`):**
-  - `submitPrediction()` runs inside `enqueueForMatch(matchId, ...)` — the exact same per-match serialization queue used by `persistAndScoreBall()`. This prevents race conditions between prediction submission and the first delivery of an over.
-  - Predictions are scoped by `{ userId, matchId, matchCycleId, innings, over }` so continuous demo match cycles always open Over 0 cleanly without cycle collisions.
-- **Automatic Scoring & Idempotency:**
-  - When the first delivery of `over > 0` is persisted (or immediately when an innings/match concludes), `scoringService.js` triggers `scoreCompletedOver(matchId, innings, over, matchCycleId)`.
-  - `actualRuns` is computed via MongoDB aggregation (`SUM(Ball.totalRuns)` scoped by `matchCycleId`).
-  - Each pending prediction is updated atomically with `Prediction.findOneAndUpdate({ _id, status: 'pending' }, { $set: { status: 'scored', actualRuns, points } })`, making duplicate scoring impossible.
-  - On startup, `recoverPendingPredictions()` scores any completed overs left pending before a restart.
-- **Leaderboard & Realtime Events:**
-  - `getLeaderboard()` aggregates `Prediction` by `userId` and joins `users` via `$lookup` (projecting only `name`, never `email`).
-  - After scoring commits, `matchHub.broadcastLeaderboard()` emits `{ type: "leaderboard:update", matchId, data: { leaderboard } }` to all live clients.
+## 3. Architectural Trade-Offs & Scaling
 
-## Phase 5: Groq/Gemini AI, Innings Highlights, Ask the Match & Fan Chat (Current)
+### 1. Native `ws` + Redis Pub/Sub vs. Socket.IO
+- **Choice:** Native `ws` at `/ws?matchId=<id>&since=<seq>` paired with an optional `ioredis` pub/sub fan-out layer (`redisPubSub.js`).
+- **Trade-off:** Native `ws` requires explicit heartbeat (`30s` ping/pong), custom JSON event framing, and a manual replay buffer during reconnect catch-up. In exchange, it keeps handshake/frame overhead tiny, avoids Socket.IO polling upgrades, and guarantees exact contract compliance for automated WebSocket clients.
 
-- **AI Gateway (`ai/geminiService.js`):** Dual-provider LLM client (`GROQ_API_KEY` primary, `GEMINI_API_KEY` fallback) with serialized slot queue, priority headroom reservation for interactive requests, 8s timeout, and 60s circuit breaker.
-- **Every-Ball Async Commentary (`ai/commentaryService.js`):** Claims balls atomically (`commentaryStatus: 'processing'`), sends only factual delivery JSON, persists commentary, and broadcasts `commentary:update` without blocking live balls.
-- **AI Innings Summary (`ai/inningsSummaryService.js`):** Generates 3 grounded highlights when an innings concludes and broadcasts `innings:summary` with deterministic fallback.
-- **Grounded Ask the Match (`ai/matchQueryService.js`, `services/askMatchService.js`):** Parses natural-language questions into deterministic MongoDB queries and falls back to strict live-context LLM Q&A with explicit refusals for unrelated or missing-data queries.
-- **Moderation & Chat (`ai/moderationService.js`, `services/rateLimitService.js`, `services/chatService.js`):** Enforces 5 msg / 10s / user / match rate limiting (`429`) before AI moderation (`422` on abuse, local spam/abuse fallback on AI outage); broadcasts approved messages via `chat:message`.
+### 2. Per-Match Serialization Queue + MongoDB Distributed Lease vs. External Job Broker
+- **Choice:** In-process async promise queue (`enqueueForMatch`) for strict `seq`/over-lock ordering plus an atomic MongoDB lease (`simulatorOwner` + `simulatorLeaseUntil`) so only one replica bowls for `demo` at a time.
+- **Trade-off:** Zero extra queue infrastructure (BullMQ/Kafka) is needed on free/small deployments, while remaining safe across 2+ Render instances once `REDIS_URL` is configured. For multi-match sharding (`100+` concurrent matches), partitioning matches across dedicated simulator workers would be the next step.
 
-## Phase 6 & Bonus: Complete Frontend, Offline PWA, Voice & Wicket Alerts (Current)
+### 3. Asynchronous Non-Blocking AI vs. Synchronous Commentary
+- **Choice:** Deliveries persist and fan out immediately; AI commentary runs asynchronously via an atomic `commentaryStatus: 'processing'` claim and broadcasts `commentary:update`, with a 60s circuit breaker and multi-variant deterministic fallbacks.
+- **Trade-off:** Some clients briefly see the fast factual delivery first and see LLM commentary enrich in place ~0.5–1.5s later, rather than holding the live scoreboard hostage to third-party LLM latency or rate limits.
 
-- **State & Auth (`client/src/context/AuthContext.jsx`, `client/src/services/api.js`):**
-  - JWT and user profile are stored in `localStorage` and attached via an Axios request interceptor (`Authorization: Bearer <token>`).
-- **Real-Time WebSocket Hook (`client/src/hooks/useMatchSocket.js`):**
-  - Maintains a single native `WebSocket` connection to `/ws?matchId=demo&since=<lastSeq>`.
-  - Deduplicates incoming `ball` events by `seq`, updates commentary in place on `commentary:update`, updates leaderboard on `leaderboard:update`, appends `chat:message`, and attaches `innings:summary` highlights.
-  - Reconnects automatically with capped exponential backoff (1s to 15s).
-- **Offline PWA, Voice & Alerts (`client/public/sw.js`, `client/public/manifest.webmanifest`, `client/src/components/AskMatch.jsx`, `client/src/utils/notifications.js`):**
-  - Service worker + `localStorage` snapshot cache keep the latest scorecard available offline.
-  - Web Speech API microphone input supports Voice "Ask the match", and Web Notifications + in-app status banners alert fans on live wickets.
+### 4. Deterministic MongoDB Queries + Grounded LLM Fallback vs. Pure LLM Q&A
+- **Choice:** `matchQueryService.js` answers structured questions (top scorer, runs/fours/sixes, player aliases like `virat`/`rohit`/`jadeja`, wickets, run rate, win probability, playing XI) directly from MongoDB `Ball` aggregations, and only falls back to the LLM with strict match-context JSON and explicit off-topic refusal.
+- **Trade-off:** Slightly more parser logic to maintain, but eliminates hallucinated scores or invented statistics even under noisy user prompts.
+
+### 5. What Breaks First at 100,000 Concurrent Fans?
+1. **Single-Process WebSocket Fan-Out & Socket Limits (First to break):** Broadcasting every 2.5s ball, commentary update, and chat message to 100k sockets inside one Node event loop saturates CPU serialization, memory (`ws` per-socket buffers), and OS file descriptors.
+   - *Fix:* Run stateless WebSocket edge pods horizontally behind an L7 load balancer, fan out via Redis Pub/Sub (or Redis Streams/NATS), and pre-serialize JSON event strings once per broadcast instead of per socket.
+2. **Reconnect Replay Storms on MongoDB (`/balls?since=...` & WS Replay):** If 100k mobile users lose cell signal simultaneously on a boundary/wicket and reconnect with `since`, 100k uncached MongoDB range queries will spike DB CPU/IOPS.
+   - *Fix:* Cache recent ball slices `(matchCycleId, since -> tail)` in Redis / CDN edge with short TTLs (`1–2s`) and serve `/api/matches/:id/balls` from read replicas or Redis sorted sets.
+3. **Chat Rate Limiting & LLM Quota:** Currently `rateLimitService.js` checks in-memory timestamps per instance, and Groq/Gemini free tiers cap RPM/RPD quickly under heavy fan chat + Ask traffic.
+   - *Fix:* Move chat rate limiting to Redis (`INCR`/`EXPIRE`), deduplicate common Ask the Match queries in Redis cache (`10s` TTL), and keep deterministic moderation/QA fallbacks active during traffic spikes.
