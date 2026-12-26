@@ -17,7 +17,7 @@ import {
   recordCompletedMatchHistory,
 } from '../services/matchInitService.js';
 
-const DEFAULT_INTERVAL_MS = 2400;
+const DEFAULT_INTERVAL_MS = 3000;
 const activeSimulators = new Map();
 const ENV_PREFIX = process.env.NODE_ENV === 'production' ? 'prod' : 'dev';
 const INSTANCE_ID = `${ENV_PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
