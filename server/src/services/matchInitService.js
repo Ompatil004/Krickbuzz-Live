@@ -159,7 +159,7 @@ export async function ensureInitialWorldCupHistory() {
 export async function getWorldCupSchedule(activeMatch) {
   const past = await MatchHistory.find({ matchId: 'demo' })
     .sort({ completedAt: -1 })
-    .limit(8)
+    .limit(5)
     .lean();
 
   const currentIdx = activeMatch?.scheduleIndex ?? 0;

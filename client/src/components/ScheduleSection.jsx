@@ -13,7 +13,7 @@ export default function ScheduleSection({ schedule, match }) {
 
   const liveMatch = schedule?.live || match;
   const upcoming = schedule?.upcoming || [];
-  const past = schedule?.past || [];
+  const past = (schedule?.past || []).slice(0, 5);
 
   if (!liveMatch && upcoming.length === 0 && past.length === 0) {
     return null;

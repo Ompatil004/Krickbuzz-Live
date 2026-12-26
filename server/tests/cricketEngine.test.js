@@ -803,4 +803,34 @@ describe('Match Completion (2-Innings T20: 10 Wickets & Max Overs)', () => {
     expect(apiRes.status).toBe(200);
     expect(apiRes.body.upcoming.length).toBe(WC_OPPONENTS.length - 1);
   });
+
+  it('42. Schedule history returns only the latest 5 past matches', async () => {
+    const demo = await ensureDemoMatch();
+    const baseTime = Date.now();
+
+    for (let i = 1; i <= 7; i += 1) {
+      await recordCompletedMatchHistory({
+        matchId: 'demo',
+        matchCycleId: 100 + i,
+        matchNumber: i,
+        title: `India vs Team ${i}`,
+        teamA: { name: 'India', shortName: 'IND' },
+        teamB: { name: `Team ${i}`, shortName: `T${i}` },
+        firstInningsScore: { battingTeam: 'IND', runs: 180 + i, wickets: 4, overs: '20.0' },
+        scoreboard: { runs: 170, wickets: 8, overs: '20.0' },
+        winner: `IND won match ${i}`,
+        completedAt: new Date(baseTime + i * 1000),
+        inningsStats: [],
+      });
+    }
+
+    const schedule = await getWorldCupSchedule(demo);
+    expect(schedule.past).toHaveLength(5);
+    expect(schedule.past.map((m) => m.matchNumber)).toEqual([7, 6, 5, 4, 3]);
+
+    const apiRes = await request(app).get('/api/matches/schedule');
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.body.past).toHaveLength(5);
+    expect(apiRes.body.past.map((m) => m.matchNumber)).toEqual([7, 6, 5, 4, 3]);
+  });
 });
